@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//d/MaxFasadPro/**)",
+      "Edit(//d/MaxFasadPro/**)",
+      "Bash(*MaxFasadPro*)",
+      "PowerShell(*MaxFasadPro*)"
+    ]
+  }
+}
