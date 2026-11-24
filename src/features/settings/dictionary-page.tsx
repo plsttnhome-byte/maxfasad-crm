@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Eye, EyeOff, Lock, Pencil } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { PageHeader } from '@/components/shared/page'
+import { ErrorState, ListSkeleton, PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -77,9 +77,12 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
   }
 
   return (
-    <div>
-      <PageHeader title={config.title} back={{ to: '/settings', label: 'Налаштування' }} />
-      <p className="mb-4 text-sm text-muted-foreground">{config.description}</p>
+    <div className="md:max-w-2xl">
+      <PageHeader
+        title={config.title}
+        back={{ to: '/settings', label: 'Налаштування' }}
+        description={config.description}
+      />
 
       <form onSubmit={onAdd} className="mb-4 flex gap-2" noValidate>
         <div className="flex-1">
@@ -90,7 +93,6 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
             maxLength={config.maxLength + 10}
             onChange={(e) => setNewName(e.target.value)}
             aria-invalid={Boolean(newError)}
-            className="h-11"
           />
           {newError && (
             <p role="alert" className="mt-1 text-sm text-destructive">
@@ -98,28 +100,26 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
             </p>
           )}
         </div>
-        <Button type="submit" className="h-11" disabled={create.isPending}>
+        <Button type="submit" size="lg" disabled={create.isPending}>
           Додати
         </Button>
       </form>
 
-      {query.isPending && <p className="text-sm text-muted-foreground">Завантаження…</p>}
+      {query.isPending && <ListSkeleton rows={5} />}
       {query.isError && (
-        <p role="alert" className="text-sm text-destructive">
-          {errorMessage(query.error)}
-        </p>
+        <ErrorState message={errorMessage(query.error)} onRetry={() => void query.refetch()} />
       )}
 
-      <ul className="divide-y rounded-xl border bg-background">
+      <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {visible.map((row, index) => (
-          <li key={row.id} className="flex items-center gap-1 py-1.5 pr-1.5 pl-3">
+          <li key={row.id} className="flex min-h-14 items-center gap-0.5 py-1 pr-1 pl-4">
             <div className="min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setRenaming(row)}
-                className="flex max-w-full items-center gap-1.5 py-1.5 text-left text-sm font-medium"
+                className="flex min-h-9 max-w-full items-center gap-1.5 py-1 text-left text-[15px] leading-snug font-semibold"
               >
-                <span className="truncate">{row.name}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
                 {row.is_completed ? (
                   <Lock
                     className="size-3.5 shrink-0 text-muted-foreground"
@@ -130,10 +130,10 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
                 )}
               </button>
               {config.withRequiresTitle && (
-                <label className="flex items-center gap-2 pb-1 text-xs text-muted-foreground">
+                <label className="flex min-h-8 w-fit cursor-pointer items-center gap-2 pb-1 text-[13px] text-muted-foreground">
                   <input
                     type="checkbox"
-                    className="size-4 accent-primary"
+                    className="size-[18px] accent-foreground"
                     checked={Boolean(row.requires_title)}
                     disabled={busy}
                     onChange={(e) =>
@@ -149,7 +149,7 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
             </div>
             <Button
               variant="ghost"
-              size="icon-lg"
+              size="icon"
               aria-label={`Вище: ${row.name}`}
               disabled={busy || index === 0}
               onClick={() => move(row, 'up')}
@@ -158,7 +158,7 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
             </Button>
             <Button
               variant="ghost"
-              size="icon-lg"
+              size="icon"
               aria-label={`Нижче: ${row.name}`}
               disabled={busy || index === visible.length - 1}
               onClick={() => move(row, 'down')}
@@ -166,11 +166,11 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
               <ArrowDown />
             </Button>
             {row.is_completed ? (
-              <span className="size-9" aria-hidden />
+              <span className="size-11 shrink-0" aria-hidden />
             ) : (
               <Button
                 variant="ghost"
-                size="icon-lg"
+                size="icon"
                 aria-label={`Сховати: ${row.name}`}
                 disabled={busy}
                 onClick={() => setHidden(row, true)}
@@ -187,14 +187,14 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
 
       {hidden.length > 0 && (
         <section className="mt-6">
-          <h2 className="mb-2 text-sm font-medium text-muted-foreground">Сховані</h2>
-          <ul className="divide-y rounded-xl border bg-background">
+          <h2 className="eyebrow mb-2">Сховані</h2>
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {hidden.map((row) => (
-              <li key={row.id} className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+              <li key={row.id} className="flex min-h-14 items-center gap-2 py-1.5 pr-2 pl-4">
                 <span className="flex-1 truncate text-sm text-muted-foreground">{row.name}</span>
                 <Button
                   variant="outline"
-                  className="h-9"
+                  size="sm"
                   disabled={busy}
                   onClick={() => setHidden(row, false)}
                 >
@@ -295,7 +295,6 @@ function RenameForm({
           autoFocus
           onChange={(e) => setName(e.target.value)}
           aria-invalid={Boolean(error)}
-          className="h-11"
         />
         {error && (
           <p role="alert" className="mt-1 text-sm text-destructive">
@@ -304,7 +303,7 @@ function RenameForm({
         )}
       </div>
       <DialogFooter>
-        <Button type="submit" className="h-11" disabled={pending}>
+        <Button type="submit" size="lg" disabled={pending}>
           Зберегти
         </Button>
       </DialogFooter>

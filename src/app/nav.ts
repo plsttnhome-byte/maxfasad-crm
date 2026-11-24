@@ -1,5 +1,4 @@
 import {
-  BriefcaseBusiness,
   Building2,
   HandCoins,
   House,
@@ -52,5 +51,3 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { key: 'usage', label: "Використано на об'єкті", icon: PackageMinus, stage: 4 },
   { key: 'purchase', label: 'Закупівля', icon: Truck, stage: 4 },
 ]
-
-export const BRAND_ICON = BriefcaseBusiness

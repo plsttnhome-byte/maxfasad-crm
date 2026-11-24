@@ -1,20 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import {
-  Building,
-  ChevronRight,
-  DatabaseBackup,
-  KeyRound,
-  ListChecks,
-  LogOut,
-  Ruler,
-  Tags,
-} from 'lucide-react'
+import { Building, DatabaseBackup, KeyRound, ListChecks, LogOut, Ruler, Tags } from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router'
+
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { useSignOut } from '@/app/use-sign-out'
+import { ListRow, RowList } from '@/components/shared/blocks'
 import { PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -46,28 +38,18 @@ export function SettingsPage() {
   return (
     <div>
       <PageHeader title="Налаштування" />
-      <ul className="divide-y rounded-xl border bg-background">
-        {LINKS.map(({ to, label, hint, icon: Icon }) => (
-          <li key={to}>
-            <Link to={to} className="flex items-center gap-3 px-3 py-3 hover:bg-muted/50">
-              <Icon className="size-5 text-primary" />
-              <span className="flex-1">
-                <span className="block text-sm font-medium">{label}</span>
-                <span className="block text-xs text-muted-foreground">{hint}</span>
-              </span>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </Link>
-          </li>
+      <RowList className="md:max-w-xl">
+        {LINKS.map(({ to, label, hint, icon }) => (
+          <ListRow key={to} to={to} icon={icon} title={label} subtitle={hint} chevron />
         ))}
-        <li className="flex items-center gap-3 px-3 py-3 opacity-60">
-          <DatabaseBackup className="size-5" />
-          <span className="flex-1">
-            <span className="block text-sm font-medium">Резервна копія</span>
-            <span className="block text-xs text-muted-foreground">З'явиться на етапі 9</span>
-          </span>
-        </li>
-      </ul>
-      <Button variant="outline" className="mt-4 h-11 w-full md:w-auto" onClick={signOut}>
+        <ListRow
+          icon={DatabaseBackup}
+          title="Резервна копія"
+          subtitle="З'явиться на етапі 9"
+          muted
+        />
+      </RowList>
+      <Button variant="outline" size="lg" className="mt-4 w-full md:w-auto" onClick={signOut}>
         <LogOut /> Вийти
       </Button>
     </div>
@@ -112,13 +94,16 @@ export function CompanySettingsPage() {
           {errorMessage(query.error)}
         </p>
       ) : (
-        <form onSubmit={onSubmit} noValidate className="rounded-xl border bg-background p-4">
+        <form
+          onSubmit={onSubmit}
+          noValidate
+          className="rounded-xl border bg-card p-4 md:max-w-xl md:p-5"
+        >
           <FieldGroup>
             <Field data-invalid={Boolean(errors.company_name)}>
               <FieldLabel htmlFor="company_name">Назва компанії</FieldLabel>
               <Input
                 id="company_name"
-                className="h-11"
                 disabled={query.isPending}
                 {...form.register('company_name')}
               />
@@ -131,7 +116,6 @@ export function CompanySettingsPage() {
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
-                className="h-11"
                 disabled={query.isPending}
                 {...form.register('phone')}
               />
@@ -143,7 +127,8 @@ export function CompanySettingsPage() {
             <FieldError errors={[errors.root]} />
             <Button
               type="submit"
-              className="h-11 w-full md:w-auto"
+              size="lg"
+              className="w-full md:w-auto"
               disabled={isSubmitting || !isDirty}
             >
               Зберегти
@@ -159,7 +144,7 @@ export function PasswordSettingsPage() {
   return (
     <div>
       <PageHeader title="Пароль" back={{ to: '/settings', label: 'Налаштування' }} />
-      <div className="rounded-xl border bg-background p-4">
+      <div className="rounded-xl border bg-card p-4 md:max-w-xl md:p-5">
         <NewPasswordForm
           submitLabel="Змінити пароль"
           onDone={() => toast.success('Пароль змінено')}

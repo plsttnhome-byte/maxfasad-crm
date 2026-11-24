@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatMoney, parseMoney, todayKyiv } from './format'
+import { formatDate, formatMoney, formatSignedMoney, parseMoney, todayKyiv } from './format'
 
 const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ')
 
@@ -44,5 +44,15 @@ describe('todayKyiv', () => {
   it('рахує дату за київським часом', () => {
     // 22:30 UTC 31 березня = вже 1 квітня в Києві (UTC+3 влітку)
     expect(todayKyiv(new Date('2026-03-31T22:30:00Z'))).toBe('2026-04-01')
+  })
+})
+
+describe('formatSignedMoney', () => {
+  it('ставить типографський мінус і плюс за потреби', () => {
+    expect(plain(formatSignedMoney(-230_000))).toBe('−2 300 грн')
+    expect(plain(formatSignedMoney(4_545_000))).toBe('45 450 грн')
+    expect(plain(formatSignedMoney(4_545_000, 'always'))).toBe('+45 450 грн')
+    expect(plain(formatSignedMoney(-150_000, 'never'))).toBe('1 500 грн')
+    expect(formatSignedMoney(0, 'always')).toBe('0 грн')
   })
 })

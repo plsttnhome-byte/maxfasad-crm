@@ -34,7 +34,7 @@ export function RequireAuth() {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 p-4 text-center">
         <p className="text-sm">{errorMessage(starter.error)}</p>
-        <Button className="h-11" onClick={() => void starter.refetch()}>
+        <Button size="lg" onClick={() => void starter.refetch()}>
           Спробувати ще раз
         </Button>
       </div>

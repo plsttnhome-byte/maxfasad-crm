@@ -1,6 +1,7 @@
 import { Menu, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
+import { Brand } from '@/components/shared/blocks'
 import { Button } from '@/components/ui/button'
 import {
   Sheet,
@@ -13,7 +14,6 @@ import { cn } from '@/lib/utils'
 import {
   BOTTOM_NAV_LEFT,
   BOTTOM_NAV_RIGHT,
-  BRAND_ICON as Brand,
   MENU_NAV,
   type NavItem,
   QUICK_ACTIONS,
@@ -21,26 +21,23 @@ import {
 } from './nav'
 import { useSignOut } from './use-sign-out'
 
-/** Каркас для авторизованого користувача: бічне меню (ПК) або нижня панель (телефон). */
+/** Каркас «Шари»: біле бічне меню (ПК) або верхня + нижня панель (телефон). */
 export function AppLayout() {
   const [quickOpen, setQuickOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <div className="min-h-dvh bg-muted/30 md:pl-60">
+    <div className="min-h-dvh bg-background md:pl-60">
       <Sidebar onQuickAdd={() => setQuickOpen(true)} />
 
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur md:hidden">
-        <span className="flex items-center gap-2 font-semibold">
-          <Brand className="size-5 text-primary" />
-          MaxFasad
-        </span>
-        <Button variant="ghost" size="icon-lg" aria-label="Меню" onClick={() => setMenuOpen(true)}>
-          <Menu />
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-card/95 pr-2 pl-4 backdrop-blur md:hidden">
+        <Brand />
+        <Button variant="ghost" size="icon" aria-label="Меню" onClick={() => setMenuOpen(true)}>
+          <Menu className="size-[22px]" />
         </Button>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl px-4 pt-4 pb-28 md:px-8 md:pt-8 md:pb-10">
+      <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-32 md:px-9 md:pt-8 md:pb-12">
         <Outlet />
       </main>
 
@@ -54,20 +51,17 @@ export function AppLayout() {
 function Sidebar({ onQuickAdd }: { onQuickAdd: () => void }) {
   const signOut = useSignOut()
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-background p-3 md:flex">
-      <div className="flex items-center gap-2 px-2 py-3 text-lg font-semibold">
-        <Brand className="size-6 text-primary" />
-        MaxFasad CRM
-      </div>
-      <Button className="mb-3 h-10 w-full" onClick={onQuickAdd}>
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col gap-1 border-r bg-card px-3.5 py-5 md:flex">
+      <Brand className="px-2 pb-4" />
+      <Button variant="accent" className="mb-3 w-full" onClick={onQuickAdd}>
         <Plus /> Додати
       </Button>
-      <nav className="flex flex-1 flex-col gap-1">
+      <nav className="flex flex-1 flex-col gap-1" aria-label="Розділи">
         {SIDEBAR_NAV.map((item) => (
           <SideLink key={item.to} item={item} />
         ))}
       </nav>
-      <Button variant="ghost" className="h-10 justify-start" onClick={signOut}>
+      <Button variant="ghost" className="justify-start text-muted-foreground" onClick={signOut}>
         Вийти
       </Button>
     </aside>
@@ -82,8 +76,8 @@ function SideLink({ item }: { item: NavItem }) {
       end={item.to === '/'}
       className={({ isActive }) =>
         cn(
-          'flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors hover:bg-muted',
-          isActive ? 'bg-muted text-foreground' : 'text-muted-foreground',
+          'flex h-11 items-center gap-3 rounded-lg px-3 text-[15px] transition-colors hover:bg-muted',
+          isActive ? 'bg-muted font-bold text-foreground' : 'font-medium text-muted-foreground',
         )
       }
     >
@@ -97,7 +91,7 @@ function BottomNav({ onQuickAdd }: { onQuickAdd: () => void }) {
   return (
     <nav
       aria-label="Основна навігація"
-      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-background pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-card md:hidden"
     >
       {BOTTOM_NAV_LEFT.map((item) => (
         <BottomLink key={item.to} item={item} />
@@ -107,9 +101,9 @@ function BottomNav({ onQuickAdd }: { onQuickAdd: () => void }) {
           type="button"
           aria-label="Додати"
           onClick={onQuickAdd}
-          className="-mt-5 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg active:scale-95"
+          className="-mt-6 grid size-[54px] place-items-center rounded-2xl bg-ochre text-foreground shadow-[0_6px_16px_rgba(160,110,0,0.35)] transition-transform active:scale-95"
         >
-          <Plus className="size-7" />
+          <Plus className="size-7" strokeWidth={2.4} />
         </button>
       </div>
       {BOTTOM_NAV_RIGHT.map((item) => (
@@ -127,12 +121,12 @@ function BottomLink({ item }: { item: NavItem }) {
       end={item.to === '/'}
       className={({ isActive }) =>
         cn(
-          'flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium',
-          isActive ? 'text-primary' : 'text-muted-foreground',
+          'flex h-[68px] flex-col items-center justify-center gap-1 text-[11px]',
+          isActive ? 'font-bold text-foreground' : 'font-medium text-muted-foreground',
         )
       }
     >
-      <Icon className="size-5" />
+      <Icon className="size-[22px]" />
       {item.label}
     </NavLink>
   )
@@ -148,9 +142,9 @@ function MobileMenu({
   const signOut = useSignOut()
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="p-4">
-        <SheetHeader className="p-0">
-          <SheetTitle>Меню</SheetTitle>
+      <SheetContent side="right" className="gap-3 bg-card p-4">
+        <SheetHeader className="p-0 pt-1">
+          <SheetTitle className="font-display text-lg font-semibold">Меню</SheetTitle>
           <SheetDescription className="sr-only">Інші розділи</SheetDescription>
         </SheetHeader>
         <nav className="flex flex-col gap-1" onClick={() => onOpenChange(false)}>
@@ -158,7 +152,7 @@ function MobileMenu({
             <SideLink key={item.to} item={item} />
           ))}
         </nav>
-        <Button variant="outline" className="mt-auto h-11" onClick={signOut}>
+        <Button variant="outline" size="lg" className="mt-auto" onClick={signOut}>
           Вийти
         </Button>
       </SheetContent>
@@ -177,25 +171,27 @@ function QuickAddSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="rounded-t-2xl p-4 md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-96 md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border"
+        className="gap-3 rounded-t-2xl bg-card p-5 pb-[max(20px,env(safe-area-inset-bottom))] md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border"
       >
         <SheetHeader className="p-0">
-          <SheetTitle>Додати</SheetTitle>
-          <SheetDescription>
-            Швидкі дії з'являться разом із відповідними розділами.
-          </SheetDescription>
+          <SheetTitle className="font-display text-lg font-semibold">Додати</SheetTitle>
+          <SheetDescription>Дії запрацюють разом із відповідними розділами.</SheetDescription>
         </SheetHeader>
-        <ul className="grid gap-2 pb-[env(safe-area-inset-bottom)]">
+        <ul className="grid grid-cols-2 gap-2">
           {QUICK_ACTIONS.map(({ key, label, icon: Icon, stage }) => (
             <li key={key}>
               <button
                 type="button"
                 disabled
-                className="flex h-12 w-full items-center gap-3 rounded-xl border px-3 text-left text-sm disabled:opacity-60"
+                className="flex h-full min-h-[84px] w-full flex-col items-start justify-between gap-2 rounded-xl border bg-card p-3 text-left disabled:cursor-not-allowed"
               >
-                <Icon className="size-5 text-primary" />
-                <span className="flex-1 font-medium">{label}</span>
-                <span className="text-xs text-muted-foreground">етап {stage}</span>
+                <span className="grid size-9 place-items-center rounded-lg bg-ochre-soft text-ochre-ink">
+                  <Icon className="size-5" />
+                </span>
+                <span className="grid">
+                  <span className="text-sm leading-tight font-semibold">{label}</span>
+                  <span className="text-xs text-muted-foreground">етап {stage}</span>
+                </span>
               </button>
             </li>
           ))}

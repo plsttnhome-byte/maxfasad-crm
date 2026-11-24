@@ -5,7 +5,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { useAuth } from '@/app/auth-context'
-import { BRAND_ICON as Brand } from '@/app/nav'
+import { Brand } from '@/components/shared/blocks'
 import { FullScreenLoader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -16,15 +16,13 @@ import { emailRule, loginSchema, newPasswordSchema } from './schemas'
 
 function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-muted/30 p-4">
-      <div className="w-full max-w-sm rounded-2xl border bg-background p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-2 text-lg font-semibold">
-          <Brand className="size-6 text-primary" />
-          MaxFasad CRM
-        </div>
-        <h1 className="mb-4 text-xl font-semibold">{title}</h1>
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background p-4">
+      <Brand className="text-lg" />
+      <div className="w-full max-w-sm rounded-2xl border bg-card p-6 shadow-[0_1px_0_var(--border),0_10px_30px_rgba(28,30,26,0.06)]">
+        <h1 className="mb-5 font-display text-[22px] leading-tight font-semibold">{title}</h1>
         {children}
       </div>
+      <p className="text-xs text-muted-foreground">CRM для утеплення фасадів</p>
     </main>
   )
 }
@@ -63,7 +61,6 @@ export function LoginPage() {
               type="email"
               autoComplete="email"
               inputMode="email"
-              className="h-11"
               {...form.register('email')}
             />
             <FieldError errors={[errors.email]} />
@@ -74,13 +71,12 @@ export function LoginPage() {
               id="password"
               type="password"
               autoComplete="current-password"
-              className="h-11"
               {...form.register('password')}
             />
             <FieldError errors={[errors.password]} />
           </Field>
           <FieldError errors={[errors.root]} />
-          <Button type="submit" className="h-11 w-full" disabled={isSubmitting}>
+          <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
             {isSubmitting ? 'Входжу…' : 'Увійти'}
           </Button>
           <Link
@@ -131,12 +127,11 @@ export function ForgotPasswordPage() {
                 type="email"
                 autoComplete="email"
                 inputMode="email"
-                className="h-11"
                 {...form.register('email')}
               />
               <FieldError errors={[errors.email, errors.root]} />
             </Field>
-            <Button type="submit" className="h-11 w-full" disabled={isSubmitting}>
+            <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
               Надіслати посилання
             </Button>
           </FieldGroup>
@@ -162,7 +157,7 @@ export function ResetPasswordPage() {
     return (
       <AuthCard title="Посилання недійсне">
         <p className="text-sm">Посилання застаріло або вже використане. Запросіть нове.</p>
-        <Button asChild className="mt-4 h-11 w-full">
+        <Button asChild size="lg" className="mt-4 w-full">
           <Link to="/forgot-password">Надіслати нове посилання</Link>
         </Button>
       </AuthCard>
@@ -216,7 +211,6 @@ export function NewPasswordForm({
             id="new-password"
             type="password"
             autoComplete="new-password"
-            className="h-11"
             {...form.register('password')}
           />
           <FieldError errors={[errors.password]} />
@@ -227,12 +221,11 @@ export function NewPasswordForm({
             id="repeat-password"
             type="password"
             autoComplete="new-password"
-            className="h-11"
             {...form.register('repeat')}
           />
           <FieldError errors={[errors.repeat, errors.root]} />
         </Field>
-        <Button type="submit" className="h-11 w-full" disabled={isSubmitting}>
+        <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
           {submitLabel}
         </Button>
       </FieldGroup>

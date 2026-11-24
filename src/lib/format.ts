@@ -21,6 +21,20 @@ export function formatMoney(kopecks: number): string {
 }
 
 /**
+ * Сума зі знаком для інтерфейсу. Мінус — типографський «−», щоб не плутати з дефісом.
+ * `auto`: мінус лише для від'ємних; `always`: також «+» для додатних; `never`: без знака.
+ */
+export function formatSignedMoney(
+  kopecks: number,
+  sign: 'auto' | 'always' | 'never' = 'auto',
+): string {
+  const abs = formatMoney(Math.abs(kopecks))
+  if (sign === 'never' || kopecks === 0) return abs
+  if (kopecks < 0) return `−${abs}`
+  return sign === 'always' ? `+${abs}` : abs
+}
+
+/**
  * Розбирає суму, введену людиною, у копійки.
  * Приймає «1 200,50», «1200.5», «1200», пробіли й нерозривні пробіли.
  * Повертає `null`, якщо рядок не є коректною невід'ємною сумою з не більш ніж 2 знаками після коми.
