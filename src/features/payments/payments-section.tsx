@@ -1,8 +1,9 @@
-import { HandCoins, History, Pencil, Plus, XCircle } from 'lucide-react'
+import { HandCoins, Pencil, Plus, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ListRow, Section, StatusPill } from '@/components/shared/blocks'
 import { FormField } from '@/components/shared/fields'
+import { HistoryList } from '@/components/shared/history-list'
 import { ConfirmDialog } from '@/components/shared/form'
 import { Money } from '@/components/shared/money'
 import { ListSkeleton } from '@/components/shared/page'
@@ -20,7 +21,6 @@ import { formatDate, formatMoney } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useIsDesktop } from '@/lib/use-media-query'
 import {
-  type HistoryRow,
   type Payment,
   paymentLabels,
   useCancelPayment,
@@ -132,7 +132,7 @@ function PaymentSheet({
         >
           {p && (
             <>
-              <SheetHeader className="p-0">
+              <SheetHeader className="p-0 pr-8">
                 <SheetTitle className="font-display text-lg font-semibold">
                   Оплата {label ? `· ${label}` : ''}
                 </SheetTitle>
@@ -155,7 +155,11 @@ function PaymentSheet({
                 )}
               </div>
 
-              <HistoryList rows={history.data ?? []} />
+              <HistoryList
+                rows={history.data ?? []}
+                fields={PAYMENT_FIELDS}
+                format={formatPaymentField}
+              />
 
               {!p.cancelled_at && (
                 <div className="mt-auto grid grid-cols-2 gap-2 pb-[env(safe-area-inset-bottom)]">
@@ -220,58 +224,11 @@ function PaymentSheet({
   )
 }
 
-const FIELD_LABELS: Record<string, string> = {
+const PAYMENT_FIELDS: Record<string, string> = {
   amount: 'Сума',
   date: 'Дата',
   comment: 'Коментар',
   object_id: "Об'єкт",
 }
 
-function describe(field: string, value: unknown): string {
-  if (field === 'amount') return formatMoney(toKopecks(value as number))
-  if (field === 'date' && typeof value === 'string') return formatDate(value)
-  if (field === 'object_id') return 'інший'
-  return value === '' || value === null || value === undefined ? '—' : String(value)
-}
-
-/** Історія змін запису з operation_history: «Сума: 1 500 грн → 1 200 грн». */
-export function HistoryList({ rows }: { rows: HistoryRow[] }) {
-  if (rows.length === 0) return null
-  return (
-    <section className="grid gap-2">
-      <h3 className="eyebrow flex items-center gap-1.5">
-        <History className="size-3.5" /> Історія змін
-      </h3>
-      <ol className="grid gap-2 text-sm">
-        {rows.map((r) => {
-          const before = r.old_values as Record<string, unknown>
-          const after = r.new_values as Record<string, unknown>
-          const changes = Object.keys(FIELD_LABELS).filter(
-            (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),
-          )
-          return (
-            <li key={r.id} className="rounded-lg bg-muted/60 px-3 py-2">
-              <span className="text-xs text-muted-foreground">
-                {new Date(r.changed_at).toLocaleString('uk-UA', {
-                  timeZone: 'Europe/Kyiv',
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                })}
-                {' · '}
-                {r.action === 'cancel' ? 'скасовано' : 'змінено'}
-              </span>
-              {changes.map((k) => (
-                <div key={k} className="num whitespace-normal">
-                  {FIELD_LABELS[k]}: {describe(k, before[k])} → {describe(k, after[k])}
-                </div>
-              ))}
-              {r.action === 'cancel' &&
-                typeof after.cancel_reason === 'string' &&
-                after.cancel_reason && <div>Причина: {after.cancel_reason}</div>}
-            </li>
-          )
-        })}
-      </ol>
-    </section>
-  )
-}
+const formatPaymentField = (field: string) => (field === 'object_id' ? 'інший' : undefined)

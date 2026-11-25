@@ -11,6 +11,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { ExpenseFormSheet } from '@/features/expenses/expense-form'
 import { PaymentFormSheet } from '@/features/payments/payment-form'
 import {
   CURRENT_STAGE,
@@ -54,6 +55,7 @@ export function AppLayout() {
       <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
       <QuickAddSheet open={quickOpen} onOpenChange={setQuickOpen} onSelect={openQuickAction} />
       <PaymentFormSheet open={action === 'payment'} onOpenChange={(o) => !o && setAction(null)} />
+      <ExpenseFormSheet open={action === 'expense'} onOpenChange={(o) => !o && setAction(null)} />
     </div>
   )
 }

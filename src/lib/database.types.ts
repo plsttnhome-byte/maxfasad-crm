@@ -195,6 +195,73 @@ export type Database = {
         }
         Relationships: []
       }
+      expenses: {
+        Row: {
+          amount: number
+          cancel_reason: string
+          cancelled_at: string | null
+          category_id: string
+          comment: string
+          created_at: string
+          date: string
+          id: string
+          object_id: string | null
+          owner_id: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          cancel_reason?: string
+          cancelled_at?: string | null
+          category_id: string
+          comment?: string
+          created_at?: string
+          date: string
+          id?: string
+          object_id?: string | null
+          owner_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          cancel_reason?: string
+          cancelled_at?: string | null
+          category_id?: string
+          comment?: string
+          created_at?: string
+          date?: string
+          id?: string
+          object_id?: string | null
+          owner_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expenses_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "expense_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "objects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "v_object_summary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       object_photos: {
         Row: {
           caption: string
@@ -433,7 +500,10 @@ export type Database = {
           client_name: string | null
           client_phone: string | null
           completed_at: string | null
+          cost_total: number | null
           created_at: string | null
+          expected_profit: number | null
+          expenses_total: number | null
           id: string | null
           left_to_pay: number | null
           name: string | null

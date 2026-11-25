@@ -1,0 +1,368 @@
+import { zodResolver } from '@hookform/resolvers/zod'
+import { useEffect, useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
+import { toast } from 'sonner'
+import { z } from 'zod'
+import { FormField, NativeSelect } from '@/components/shared/fields'
+import { AmountInput, ChipGroup, FormSheet, ImpactNote } from '@/components/shared/form'
+import { LayerBar } from '@/components/shared/layer-bar'
+import { Money } from '@/components/shared/money'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { errorMessage } from '@/lib/errors'
+import { parseMoney, todayKyiv } from '@/lib/format'
+import { kopecksToInput, toHryvnias, toKopecks } from '@/lib/money'
+import { objectState, useObjectSummaries } from '../objects/api'
+import { useDictionary } from '../settings/api'
+import { type Expense, useCreateExpenseCategory, useExpenseTitles, useSaveExpense } from './api'
+
+/** Значення поля «Об'єкт» для загальної витрати (можна передати як objectId). */
+export const GENERAL_EXPENSE = 'general'
+const GENERAL = GENERAL_EXPENSE
+
+const schema = z.object({
+  category_id: z.string().min(1, 'Виберіть категорію'),
+  amount: z
+    .string()
+    .trim()
+    .refine((v) => {
+      const k = parseMoney(v)
+      return k !== null && k > 0
+    }, 'Вкажіть суму більшу за 0, напр. 1500 або 1 500,50'),
+  object_id: z.string().min(1, "Виберіть об'єкт або «Без об'єкта»"),
+  title: z.string().trim().max(200, 'Не більше 200 символів'),
+  date: z.string().min(1, 'Вкажіть дату'),
+  comment: z.string().trim().max(500, 'Не більше 500 символів'),
+})
+type Values = z.infer<typeof schema>
+
+/**
+ * Витрата: категорія → сума → зберегти. Об'єкт — з картки об'єкта підставляється сам;
+ * «Без об'єкта» — загальна витрата бізнесу. Зміна — та сама форма; історію пише база.
+ */
+export function ExpenseFormSheet({
+  open,
+  onOpenChange,
+  objectId,
+  expense,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Об'єкт за замовчуванням (з картки об'єкта); без нього — порожній вибір. */
+  objectId?: string
+  expense?: Expense | null
+}) {
+  const save = useSaveExpense()
+  const createCategory = useCreateExpenseCategory()
+  const categories = useDictionary('expense_categories')
+  const objects = useObjectSummaries()
+  const [adding, setAdding] = useState(false)
+  const [newName, setNewName] = useState('')
+
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      category_id: '',
+      amount: '',
+      object_id: objectId ?? '',
+      title: '',
+      date: todayKyiv(),
+      comment: '',
+    },
+  })
+  const { reset, control, setValue } = form
+
+  // Під час відкриття — закрити «+ Своя категорія» (стан змінюється в рендері, не в ефекті)
+  const [openedFor, setOpenedFor] = useState<string | null>(null)
+  const openKey = open ? (expense?.id ?? 'new') : null
+  if (openKey !== openedFor) {
+    setOpenedFor(openKey)
+    setAdding(false)
+    setNewName('')
+  }
+
+  useEffect(() => {
+    if (!open) return
+    reset(
+      expense
+        ? {
+            category_id: expense.category_id,
+            amount: kopecksToInput(toKopecks(expense.amount)),
+            object_id: expense.object_id ?? GENERAL,
+            title: expense.title,
+            date: expense.date,
+            comment: expense.comment,
+          }
+        : {
+            category_id: '',
+            amount: '',
+            object_id: objectId ?? '',
+            title: '',
+            date: todayKyiv(),
+            comment: '',
+          },
+    )
+  }, [open, expense, objectId, reset])
+
+  const [categoryValue, amountValue, objectValue] = useWatch({
+    control,
+    name: ['category_id', 'amount', 'object_id'],
+  })
+
+  // Категорії: видимі + поточна (якщо її сховали після запису)
+  const allCategories = useMemo(() => categories.data ?? [], [categories.data])
+  const categoryOptions = allCategories
+    .filter((c) => !c.is_hidden || c.id === expense?.category_id)
+    .map((c) => ({ value: c.id, label: c.name }))
+  const category = allCategories.find((c) => c.id === categoryValue)
+  const titles = useExpenseTitles(category?.requires_title ? category.id : undefined)
+  const showTitle = Boolean(category?.requires_title || expense?.title)
+
+  // Об'єкти: активні (на завершені й архівні нових витрат немає); при зміні — і поточний
+  const choices = useMemo(
+    () =>
+      (objects.data ?? []).filter(
+        (o) => objectState(o) === 'active' || o.id === expense?.object_id || o.id === objectId,
+      ),
+    [objects.data, expense?.object_id, objectId],
+  )
+  const summary =
+    objectValue && objectValue !== GENERAL ? choices.find((o) => o.id === objectValue) : undefined
+
+  // «Що зміниться» в прибутку об'єкта
+  const amountK = parseMoney(amountValue ?? '') ?? 0
+  const sameObject = expense && expense.object_id === summary?.id
+  const priceK = summary?.price === null || !summary ? null : toKopecks(summary.price)
+  const costBefore = toKopecks(summary?.cost_total ?? 0)
+  const expensesBefore = toKopecks(summary?.expenses_total ?? 0)
+  const replaced = sameObject && !expense.cancelled_at ? toKopecks(expense.amount) : 0
+  const expensesAfter = expensesBefore - replaced + amountK
+  const materials = costBefore - expensesBefore
+  const profitBefore = priceK === null ? null : priceK - costBefore
+  const profitAfter = priceK === null ? null : priceK - materials - expensesAfter
+
+  const addCategory = () => {
+    const name = newName.trim()
+    if (!name) return
+    const sort = Math.max(0, ...allCategories.map((c) => c.sort)) + 1
+    createCategory.mutate(
+      { name, sort },
+      {
+        onSuccess: (id) => {
+          setValue('category_id', id, { shouldValidate: true })
+          setAdding(false)
+          setNewName('')
+          toast.success('Категорію додано')
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    )
+  }
+
+  const submit = (addAnother: boolean) =>
+    form.handleSubmit((v) => {
+      const cat = allCategories.find((c) => c.id === v.category_id)
+      if (cat?.requires_title && !v.title.trim()) {
+        form.setError('title', { message: 'Вкажіть, що саме купили' })
+        return
+      }
+      return save
+        .mutateAsync({
+          id: expense?.id,
+          values: {
+            category_id: v.category_id,
+            amount: toHryvnias(parseMoney(v.amount) ?? 0),
+            object_id: v.object_id === GENERAL ? null : v.object_id,
+            title: v.title.trim(),
+            date: v.date,
+            comment: v.comment,
+          },
+        })
+        .then(
+          () => {
+            toast.success(expense ? 'Витрату змінено' : 'Витрату записано')
+            if (addAnother) {
+              reset({ ...v, amount: '', title: '', comment: '' })
+            } else onOpenChange(false)
+          },
+          (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+        )
+    })()
+
+  const { errors, isSubmitting } = form.formState
+  return (
+    <FormSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={expense ? 'Змінити витрату' : 'Нова витрата'}
+      footer={
+        expense ? (
+          <>
+            <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>
+              Скасувати
+            </Button>
+            <Button size="lg" disabled={isSubmitting} onClick={() => void submit(false)}>
+              Зберегти
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={isSubmitting}
+              onClick={() => void submit(true)}
+            >
+              Зберегти й додати ще
+            </Button>
+            <Button size="lg" disabled={isSubmitting} onClick={() => void submit(false)}>
+              Зберегти витрату
+            </Button>
+          </>
+        )
+      }
+    >
+      <form
+        noValidate
+        className="grid gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit(false)
+        }}
+      >
+        <div className="grid gap-1.5">
+          <ChipGroup
+            label="Категорія"
+            options={categoryOptions}
+            value={categoryValue || null}
+            onChange={(id) => setValue('category_id', id, { shouldValidate: true })}
+            onAdd={adding ? undefined : () => setAdding(true)}
+          />
+          {adding && (
+            <div className="flex gap-2">
+              <Input
+                aria-label="Назва нової категорії"
+                placeholder="Назва категорії"
+                maxLength={60}
+                autoFocus
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addCategory()
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                disabled={!newName.trim() || createCategory.isPending}
+                onClick={addCategory}
+              >
+                Додати
+              </Button>
+            </div>
+          )}
+          {errors.category_id?.message && (
+            <p role="alert" className="text-sm text-destructive">
+              {errors.category_id.message}
+            </p>
+          )}
+        </div>
+
+        {showTitle && (
+          <FormField label="Що саме купили" htmlFor="expense-title" error={errors.title?.message}>
+            <Input
+              id="expense-title"
+              list="expense-title-suggestions"
+              autoComplete="off"
+              placeholder="напр. дюбелі 10×160"
+              {...form.register('title')}
+              aria-invalid={Boolean(errors.title)}
+            />
+            <datalist id="expense-title-suggestions">
+              {(titles.data ?? []).map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+          </FormField>
+        )}
+
+        <div className="grid gap-1.5">
+          <AmountInput
+            id="expense-amount"
+            label="Сума"
+            invalid={Boolean(errors.amount)}
+            {...form.register('amount')}
+          />
+          {errors.amount?.message && (
+            <p role="alert" className="text-sm text-destructive">
+              {errors.amount.message}
+            </p>
+          )}
+        </div>
+
+        <FormField label="Об'єкт" htmlFor="expense-object" error={errors.object_id?.message}>
+          <NativeSelect
+            id="expense-object"
+            {...form.register('object_id')}
+            aria-invalid={Boolean(errors.object_id)}
+          >
+            <option value="" disabled>
+              Виберіть об'єкт
+            </option>
+            <option value={GENERAL}>Без об'єкта — загальна витрата</option>
+            {choices.map((o) => (
+              <option key={o.id} value={o.id ?? ''}>
+                {o.address} · {o.client_name}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+
+        <div className="grid grid-cols-2 gap-3">
+          <FormField label="Дата" htmlFor="expense-date" error={errors.date?.message}>
+            <Input
+              id="expense-date"
+              type="date"
+              min="2020-01-01"
+              max={todayKyiv()}
+              {...form.register('date')}
+            />
+          </FormField>
+          <FormField label="Коментар" htmlFor="expense-comment" error={errors.comment?.message}>
+            <Input id="expense-comment" placeholder="необов'язково" {...form.register('comment')} />
+          </FormField>
+        </div>
+
+        {summary && profitBefore !== null && profitAfter !== null && (
+          <ImpactNote
+            title="Прибуток об'єкта після збереження"
+            before={<Money value={profitBefore} size="sm" tone="auto" className="font-normal" />}
+            after={<Money value={profitAfter} size="sm" tone="auto" />}
+          >
+            <LayerBar price={priceK} materials={materials} expenses={expensesAfter} size="sm" />
+          </ImpactNote>
+        )}
+        {summary && priceK === null && (
+          <p className="text-[13px] text-muted-foreground">
+            Вартість робіт ще не вказана — прибуток порахується, коли її додати.
+          </p>
+        )}
+        {objectValue === GENERAL && (
+          <p className="text-[13px] text-muted-foreground">
+            Загальна витрата не змінює прибуток об'єктів — вона зменшує прибуток бізнесу за місяць.
+          </p>
+        )}
+
+        {errors.root?.message && (
+          <p role="alert" className="text-sm text-destructive">
+            {errors.root.message}
+          </p>
+        )}
+      </form>
+    </FormSheet>
+  )
+}

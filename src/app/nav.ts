@@ -53,7 +53,7 @@ export const QUICK_ACTIONS: QuickAction[] = [
 ]
 
 /** Етап, який уже реалізовано: дії з `stage <= CURRENT_STAGE` активні. */
-export const CURRENT_STAGE = 2
+export const CURRENT_STAGE = 3
 
 /** Контекст макета для сторінок: відкрити швидку дію (форму) з будь-якого місця. */
 export type LayoutContext = { openQuickAction: (key: string) => void }

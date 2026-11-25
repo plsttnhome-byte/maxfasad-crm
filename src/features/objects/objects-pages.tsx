@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ListRow, ProgressBar, RowList, Section, StatusPill } from '@/components/shared/blocks'
 import { SearchField, Segmented } from '@/components/shared/fields'
+import { LayerBar, LayerLegend } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
@@ -22,6 +23,8 @@ import { errorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useClient } from '../clients/api'
+import { ExpenseFormSheet } from '../expenses/expense-form'
+import { ObjectExpensesSection } from '../expenses/expenses-section'
 import { PaymentsSection } from '../payments/payments-section'
 import { PaymentFormSheet } from '../payments/payment-form'
 import { PhotosSection } from '../photos/photos-section'
@@ -180,7 +183,6 @@ const TABS: { value: Tab; label: string }[] = [
 const LATER: Partial<Record<Tab, { stage: number; text: string }>> = {
   estimate: { stage: 7, text: 'Кошторис для клієнта, план витрат і порівняння план / факт.' },
   materials: { stage: 4, text: "Матеріали зі складу, використані на цьому об'єкті." },
-  expenses: { stage: 3, text: 'Витрати за категоріями й очікуваний прибуток.' },
 }
 
 export function ObjectPage() {
@@ -192,6 +194,7 @@ export function ObjectPage() {
   const [params, setParams] = useSearchParams()
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
+  const [spending, setSpending] = useState(false)
   const navigate = useNavigate()
 
   const tab = (TABS.find((t) => t.value === params.get('tab'))?.value ?? 'overview') as Tab
@@ -214,6 +217,10 @@ export function ObjectPage() {
   const archived = Boolean(o.archived_at)
   const price = o.price === null ? null : toKopecks(o.price)
   const paid = toKopecks(summary?.paid ?? 0)
+  const cost = toKopecks(summary?.cost_total ?? 0)
+  const expenses = toKopecks(summary?.expenses_total ?? 0)
+  const materials = cost - expenses
+  const locked = archived || Boolean(o.completed_at)
   const c = client.data
 
   const toggleArchive = () =>
@@ -290,14 +297,15 @@ export function ObjectPage() {
                   </Button>
                 </div>
               ) : (
-                <div className="grid gap-1 text-sm">
-                  <span className="text-muted-foreground">Вартість робіт</span>
-                  <Money value={price} size="xl" />
-                  <span className="text-muted-foreground">
-                    Витрати й прибуток з'являться на етапі 3.
+                <div className="grid gap-1">
+                  <Money value={price - cost} size="xl" tone="auto" />
+                  <span className="text-sm text-muted-foreground">
+                    з вартості робіт <Money value={price} size="sm" className="text-foreground" />
                   </span>
                 </div>
               )}
+              <LayerBar price={price} materials={materials} expenses={expenses} className="my-3" />
+              <LayerLegend price={price} materials={materials} expenses={expenses} />
             </Section>
             <Section title="Оплата">
               <dl className="grid gap-2 text-sm">
@@ -333,7 +341,12 @@ export function ObjectPage() {
               <Button size="lg" onClick={() => setPaying(true)} disabled={archived}>
                 <HandCoins /> Оплата
               </Button>
-              <Button size="lg" variant="outline" disabled title="З'явиться на етапі 3">
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setSpending(true)}
+                disabled={locked}
+              >
                 <Receipt /> Витрата
               </Button>
               <Button size="lg" variant="outline" disabled title="З'явиться на етапі 4">
@@ -344,7 +357,9 @@ export function ObjectPage() {
               </Button>
             </div>
             <p className="-mt-2 text-xs text-muted-foreground">
-              Витрата — етап 3, матеріали — етап 4, завершення — етап 6.
+              {archived
+                ? "Об'єкт в архіві: нових оплат і витрат немає."
+                : 'Матеріали — етап 4, завершення — етап 6.'}
             </p>
             {o.work_notes && (
               <Section title="Про роботи">
@@ -364,6 +379,7 @@ export function ObjectPage() {
         </div>
       )}
 
+      {tab === 'expenses' && <ObjectExpensesSection objectId={o.id} disabled={locked} />}
       {tab === 'payments' && <PaymentsSection objectId={o.id} disabled={archived} />}
       {tab === 'photos' && <PhotosSection objectId={o.id} />}
       {LATER[tab] && (
@@ -374,6 +390,7 @@ export function ObjectPage() {
 
       <ObjectFormSheet open={editing} onOpenChange={setEditing} object={o} />
       <PaymentFormSheet open={paying} onOpenChange={setPaying} objectId={o.id} />
+      <ExpenseFormSheet open={spending} onOpenChange={setSpending} objectId={o.id} />
     </div>
   )
 }

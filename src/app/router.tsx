@@ -4,6 +4,7 @@ import { FullScreenLoader, StagePlaceholder } from '@/components/shared/page'
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage } from '@/features/auth/auth-pages'
 import { RequireAuth } from '@/features/auth/require-auth'
 import { ClientPage, ClientsPage } from '@/features/clients/clients-pages'
+import { FinancePage } from '@/features/finance/finance-page'
 import { HomePage } from '@/features/home/home-page'
 import { ObjectPage, ObjectsPage } from '@/features/objects/objects-pages'
 import { DICTIONARIES } from '@/features/settings/dictionaries'
@@ -47,17 +48,7 @@ export const routes = [
               />
             ),
           },
-          {
-            path: 'finance',
-            element: (
-              <StagePlaceholder
-                title="Фінанси"
-                icon={NAV.finance.icon}
-                stage={8}
-                items={['Огляд: гроші, склад, прибуток', 'Єдиний список операцій, CSV']}
-              />
-            ),
-          },
+          { path: 'finance', element: <FinancePage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: 'settings/company', element: <CompanySettingsPage /> },
           {
