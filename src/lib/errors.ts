@@ -26,14 +26,16 @@ export function errorMessage(error: unknown): string {
       return 'Сесія завершилась. Увійдіть ще раз.'
   }
 
-  // Postgres
+  // Postgres: our triggers explain the reason in Ukrainian — show it as is
+  if (code === '23505') return 'Запис із такою назвою вже є.'
+  if (/[а-яіїєґ]/i.test(text)) return text
   switch (code) {
-    case '23505':
-      return 'Запис із такою назвою вже є.'
     case '23514':
       return 'Перевірте введені значення.'
+    case '23503':
+      return 'Пов’язаний запис не знайдено.'
     case '42501':
-      return /[а-яіїєґ]/i.test(text) ? text : 'Немає доступу до цієї дії.'
+      return 'Немає доступу до цієї дії.'
     case 'P0001':
       return text || 'Дію відхилено.'
   }

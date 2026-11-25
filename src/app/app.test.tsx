@@ -94,8 +94,7 @@ describe('каркас після входу', () => {
   it('один раз готує стартові дані й показує навігацію', async () => {
     renderApp('/', { session })
     expect(await screen.findByRole('heading', { name: 'Головна' })).toBeInTheDocument()
-    expect(rpc).toHaveBeenCalledWith('ensure_starter_data')
-    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc.mock.calls.filter(([name]) => name === 'ensure_starter_data')).toHaveLength(1)
 
     const bottom = screen.getByRole('navigation', { name: 'Основна навігація' })
     const labels = within(bottom)

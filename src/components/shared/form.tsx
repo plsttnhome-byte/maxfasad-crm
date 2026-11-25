@@ -127,8 +127,10 @@ export const AmountInput = forwardRef<
   React.ComponentProps<'input'> & { label: string; invalid?: boolean }
 >(function AmountInput({ label, invalid, className, id, ...props }, ref) {
   return (
-    <label className="grid grid-cols-[minmax(0,1fr)] gap-2" htmlFor={id}>
-      <span className="text-[13px] font-semibold text-muted-foreground">{label}</span>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
+      <label htmlFor={id} className="text-[13px] font-semibold text-muted-foreground">
+        {label}
+      </label>
       <span
         className={cn(
           'flex items-baseline gap-2 rounded-xl border-2 border-foreground bg-card px-4 py-2 focus-within:ring-3 focus-within:ring-ring/15',
@@ -148,9 +150,11 @@ export const AmountInput = forwardRef<
           )}
           {...props}
         />
-        <span className="font-semibold text-muted-foreground">грн</span>
+        <span aria-hidden className="font-semibold text-muted-foreground">
+          грн
+        </span>
       </span>
-    </label>
+    </div>
   )
 })
 

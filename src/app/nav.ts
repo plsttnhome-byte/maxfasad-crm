@@ -51,3 +51,9 @@ export const QUICK_ACTIONS: QuickAction[] = [
   { key: 'usage', label: "Використано на об'єкті", icon: PackageMinus, stage: 4 },
   { key: 'purchase', label: 'Закупівля', icon: Truck, stage: 4 },
 ]
+
+/** Етап, який уже реалізовано: дії з `stage <= CURRENT_STAGE` активні. */
+export const CURRENT_STAGE = 2
+
+/** Контекст макета для сторінок: відкрити швидку дію (форму) з будь-якого місця. */
+export type LayoutContext = { openQuickAction: (key: string) => void }

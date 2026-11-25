@@ -1,5 +1,6 @@
 import { House } from 'lucide-react'
-import { QUICK_ACTIONS } from '@/app/nav'
+import { useOutletContext } from 'react-router'
+import { CURRENT_STAGE, type LayoutContext, QUICK_ACTIONS } from '@/app/nav'
 import { EmptyState, PageHeader } from '@/components/shared/page'
 
 const monthTitle = () => {
@@ -16,6 +17,7 @@ const monthTitle = () => {
  * На комп'ютері — компактний блок швидких дій; на телефоні вони лише в кнопці [+].
  */
 export function HomePage() {
+  const { openQuickAction } = useOutletContext<LayoutContext>()
   return (
     <div className="grid gap-5">
       <PageHeader eyebrow={monthTitle()} title="Головна" />
@@ -24,9 +26,10 @@ export function HomePage() {
           <button
             key={key}
             type="button"
-            disabled
-            title={`З'явиться на етапі ${stage}`}
-            className="flex min-h-12 items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-sm leading-tight font-semibold disabled:cursor-not-allowed"
+            disabled={stage > CURRENT_STAGE}
+            onClick={() => openQuickAction(key)}
+            title={stage > CURRENT_STAGE ? `З'явиться на етапі ${stage}` : undefined}
+            className="flex min-h-12 items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-left text-sm leading-tight font-semibold hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <Icon className="size-[18px] shrink-0 text-ochre-ink" />
             <span>{label}</span>

@@ -69,6 +69,99 @@ export type Database = {
         }
         Relationships: []
       }
+      client_payments: {
+        Row: {
+          amount: number
+          cancel_reason: string
+          cancelled_at: string | null
+          comment: string
+          created_at: string
+          date: string
+          id: string
+          object_id: string
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date: string
+          id?: string
+          object_id: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date?: string
+          id?: string
+          object_id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_payments_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "objects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_payments_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "v_object_summary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      clients: {
+        Row: {
+          address: string
+          archived_at: string | null
+          created_at: string
+          id: string
+          name: string
+          notes: string
+          owner_id: string
+          phone: string
+          phone_extra: string
+          updated_at: string
+        }
+        Insert: {
+          address?: string
+          archived_at?: string | null
+          created_at?: string
+          id?: string
+          name: string
+          notes?: string
+          owner_id?: string
+          phone?: string
+          phone_extra?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string
+          archived_at?: string | null
+          created_at?: string
+          id?: string
+          name?: string
+          notes?: string
+          owner_id?: string
+          phone?: string
+          phone_extra?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       expense_categories: {
         Row: {
           created_at: string
@@ -102,6 +195,54 @@ export type Database = {
         }
         Relationships: []
       }
+      object_photos: {
+        Row: {
+          caption: string
+          created_at: string
+          id: string
+          object_id: string
+          owner_id: string
+          stage: string
+          storage_path: string
+          updated_at: string
+        }
+        Insert: {
+          caption?: string
+          created_at?: string
+          id?: string
+          object_id: string
+          owner_id?: string
+          stage: string
+          storage_path: string
+          updated_at?: string
+        }
+        Update: {
+          caption?: string
+          created_at?: string
+          id?: string
+          object_id?: string
+          owner_id?: string
+          stage?: string
+          storage_path?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "object_photos_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "objects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "object_photos_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "v_object_summary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       object_statuses: {
         Row: {
           created_at: string
@@ -132,6 +273,123 @@ export type Database = {
           owner_id?: string
           sort?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      objects: {
+        Row: {
+          address: string
+          archived_at: string | null
+          client_id: string
+          completed_at: string | null
+          created_at: string
+          estimate_agreed_at: string | null
+          facade_area_m2: number | null
+          final_expenses_cost: number | null
+          final_materials_cost: number | null
+          final_price: number | null
+          final_profit: number | null
+          id: string
+          name: string
+          owner_id: string
+          price: number | null
+          start_date: string | null
+          status_id: string | null
+          updated_at: string
+          work_notes: string
+        }
+        Insert: {
+          address: string
+          archived_at?: string | null
+          client_id: string
+          completed_at?: string | null
+          created_at?: string
+          estimate_agreed_at?: string | null
+          facade_area_m2?: number | null
+          final_expenses_cost?: number | null
+          final_materials_cost?: number | null
+          final_price?: number | null
+          final_profit?: number | null
+          id?: string
+          name: string
+          owner_id?: string
+          price?: number | null
+          start_date?: string | null
+          status_id?: string | null
+          updated_at?: string
+          work_notes?: string
+        }
+        Update: {
+          address?: string
+          archived_at?: string | null
+          client_id?: string
+          completed_at?: string | null
+          created_at?: string
+          estimate_agreed_at?: string | null
+          facade_area_m2?: number | null
+          final_expenses_cost?: number | null
+          final_materials_cost?: number | null
+          final_price?: number | null
+          final_profit?: number | null
+          id?: string
+          name?: string
+          owner_id?: string
+          price?: number | null
+          start_date?: string | null
+          status_id?: string | null
+          updated_at?: string
+          work_notes?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "objects_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "objects_status_id_fkey"
+            columns: ["status_id"]
+            isOneToOne: false
+            referencedRelation: "object_statuses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      operation_history: {
+        Row: {
+          action: string
+          changed_at: string
+          id: string
+          new_values: Json
+          old_values: Json
+          owner_id: string
+          record_id: string
+          source: string
+          table_name: string
+        }
+        Insert: {
+          action: string
+          changed_at?: string
+          id?: string
+          new_values: Json
+          old_values: Json
+          owner_id: string
+          record_id: string
+          source?: string
+          table_name: string
+        }
+        Update: {
+          action?: string
+          changed_at?: string
+          id?: string
+          new_values?: Json
+          old_values?: Json
+          owner_id?: string
+          record_id?: string
+          source?: string
+          table_name?: string
         }
         Relationships: []
       }
@@ -167,10 +425,50 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      v_object_summary: {
+        Row: {
+          address: string | null
+          archived_at: string | null
+          client_id: string | null
+          client_name: string | null
+          client_phone: string | null
+          completed_at: string | null
+          created_at: string | null
+          id: string | null
+          left_to_pay: number | null
+          name: string | null
+          owner_id: string | null
+          paid: number | null
+          payments_count: number | null
+          price: number | null
+          start_date: string | null
+          status_id: string | null
+          status_is_completed: boolean | null
+          status_name: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "objects_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "objects_status_id_fkey"
+            columns: ["status_id"]
+            isOneToOne: false
+            referencedRelation: "object_statuses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      check_business_date: { Args: { d: string }; Returns: undefined }
       ensure_starter_data: { Args: never; Returns: boolean }
+      kyiv_today: { Args: never; Returns: string }
+      list_orphan_photo_files: { Args: never; Returns: string[] }
     }
     Enums: {
       [_ in never]: never

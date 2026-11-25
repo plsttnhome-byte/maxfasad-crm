@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useAuth } from '@/app/auth-context'
 import { FullScreenLoader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errors'
 import { db } from '@/lib/supabase'
+import { cleanupOrphanPhotos } from '../photos/api'
 
 /**
  * Пропускає далі лише авторизованого користувача. Перед першим показом CRM один раз
@@ -25,6 +27,12 @@ export function RequireAuth() {
       return data
     },
   })
+
+  // Раз на добу прибрати файли фото без запису (збої завантаження чи видалення). Тихо.
+  const ready = starter.isSuccess
+  useEffect(() => {
+    if (ready) void cleanupOrphanPhotos().catch(() => 0)
+  }, [ready])
 
   if (loading) return <FullScreenLoader />
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />

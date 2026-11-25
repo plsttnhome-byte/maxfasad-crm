@@ -3,7 +3,9 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { FullScreenLoader, StagePlaceholder } from '@/components/shared/page'
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage } from '@/features/auth/auth-pages'
 import { RequireAuth } from '@/features/auth/require-auth'
+import { ClientPage, ClientsPage } from '@/features/clients/clients-pages'
 import { HomePage } from '@/features/home/home-page'
+import { ObjectPage, ObjectsPage } from '@/features/objects/objects-pages'
 import { DICTIONARIES } from '@/features/settings/dictionaries'
 import { DictionaryPage } from '@/features/settings/dictionary-page'
 import {
@@ -30,31 +32,10 @@ export const routes = [
         element: <AppLayout />,
         children: [
           { index: true, element: <HomePage /> },
-          {
-            path: 'clients',
-            element: (
-              <StagePlaceholder
-                title="Клієнти"
-                icon={NAV.clients.icon}
-                stage={2}
-                items={['Список, пошук і архів', "Картка клієнта з об'єктами й оплатами"]}
-              />
-            ),
-          },
-          {
-            path: 'objects',
-            element: (
-              <StagePlaceholder
-                title="Об'єкти"
-                icon={NAV.objects.icon}
-                stage={2}
-                items={[
-                  "Список і картка об'єкта, оплати, фото",
-                  'Витрати й прибуток — етап 3, матеріали — етап 4',
-                ]}
-              />
-            ),
-          },
+          { path: 'clients', element: <ClientsPage /> },
+          { path: 'clients/:id', element: <ClientPage /> },
+          { path: 'objects', element: <ObjectsPage /> },
+          { path: 'objects/:id', element: <ObjectPage /> },
           {
             path: 'stock',
             element: (

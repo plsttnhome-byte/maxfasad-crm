@@ -11,7 +11,10 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { PaymentFormSheet } from '@/features/payments/payment-form'
 import {
+  CURRENT_STAGE,
+  type LayoutContext,
   BOTTOM_NAV_LEFT,
   BOTTOM_NAV_RIGHT,
   MENU_NAV,
@@ -25,6 +28,12 @@ import { useSignOut } from './use-sign-out'
 export function AppLayout() {
   const [quickOpen, setQuickOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [action, setAction] = useState<string | null>(null)
+  const openQuickAction = (key: string) => {
+    setQuickOpen(false)
+    setAction(key)
+  }
+  const context: LayoutContext = { openQuickAction }
 
   return (
     <div className="min-h-dvh bg-background md:pl-60">
@@ -38,12 +47,13 @@ export function AppLayout() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-32 md:px-9 md:pt-8 md:pb-12">
-        <Outlet />
+        <Outlet context={context} />
       </main>
 
       <BottomNav onQuickAdd={() => setQuickOpen(true)} />
       <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
-      <QuickAddSheet open={quickOpen} onOpenChange={setQuickOpen} />
+      <QuickAddSheet open={quickOpen} onOpenChange={setQuickOpen} onSelect={openQuickAction} />
+      <PaymentFormSheet open={action === 'payment'} onOpenChange={(o) => !o && setAction(null)} />
     </div>
   )
 }
@@ -163,9 +173,11 @@ function MobileMenu({
 function QuickAddSheet({
   open,
   onOpenChange,
+  onSelect,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  onSelect: (key: string) => void
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -175,22 +187,25 @@ function QuickAddSheet({
       >
         <SheetHeader className="p-0">
           <SheetTitle className="font-display text-lg font-semibold">Додати</SheetTitle>
-          <SheetDescription>Дії запрацюють разом із відповідними розділами.</SheetDescription>
+          <SheetDescription>Що записати?</SheetDescription>
         </SheetHeader>
         <ul className="grid grid-cols-2 gap-2">
           {QUICK_ACTIONS.map(({ key, label, icon: Icon, stage }) => (
             <li key={key}>
               <button
                 type="button"
-                disabled
-                className="flex h-full min-h-[84px] w-full flex-col items-start justify-between gap-2 rounded-xl border bg-card p-3 text-left disabled:cursor-not-allowed"
+                disabled={stage > CURRENT_STAGE}
+                onClick={() => onSelect(key)}
+                className="flex h-full min-h-[84px] w-full flex-col items-start justify-between gap-2 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span className="grid size-9 place-items-center rounded-lg bg-ochre-soft text-ochre-ink">
                   <Icon className="size-5" />
                 </span>
                 <span className="grid">
                   <span className="text-sm leading-tight font-semibold">{label}</span>
-                  <span className="text-xs text-muted-foreground">етап {stage}</span>
+                  {stage > CURRENT_STAGE && (
+                    <span className="text-xs text-muted-foreground">етап {stage}</span>
+                  )}
                 </span>
               </button>
             </li>
