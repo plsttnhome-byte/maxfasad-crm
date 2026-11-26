@@ -25,6 +25,8 @@ import { toKopecks } from '@/lib/money'
 import { useClient } from '../clients/api'
 import { ExpenseFormSheet } from '../expenses/expense-form'
 import { ObjectExpensesSection } from '../expenses/expenses-section'
+import { ObjectMaterialsSection } from '../stock/object-materials'
+import { UsageFormSheet } from '../stock/usage-form'
 import { PaymentsSection } from '../payments/payments-section'
 import { PaymentFormSheet } from '../payments/payment-form'
 import { PhotosSection } from '../photos/photos-section'
@@ -182,7 +184,6 @@ const TABS: { value: Tab; label: string }[] = [
 ]
 const LATER: Partial<Record<Tab, { stage: number; text: string }>> = {
   estimate: { stage: 7, text: 'Кошторис для клієнта, план витрат і порівняння план / факт.' },
-  materials: { stage: 4, text: "Матеріали зі складу, використані на цьому об'єкті." },
 }
 
 export function ObjectPage() {
@@ -195,6 +196,7 @@ export function ObjectPage() {
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   const [spending, setSpending] = useState(false)
+  const [using, setUsing] = useState(false)
   const navigate = useNavigate()
 
   const tab = (TABS.find((t) => t.value === params.get('tab'))?.value ?? 'overview') as Tab
@@ -349,7 +351,7 @@ export function ObjectPage() {
               >
                 <Receipt /> Витрата
               </Button>
-              <Button size="lg" variant="outline" disabled title="З'явиться на етапі 4">
+              <Button size="lg" variant="outline" onClick={() => setUsing(true)} disabled={locked}>
                 <Package /> Матеріали
               </Button>
               <Button size="lg" variant="outline" disabled title="З'явиться на етапі 6">
@@ -359,7 +361,7 @@ export function ObjectPage() {
             <p className="-mt-2 text-xs text-muted-foreground">
               {archived
                 ? "Об'єкт в архіві: нових оплат і витрат немає."
-                : 'Матеріали — етап 4, завершення — етап 6.'}
+                : "Завершення об'єкта — етап 6."}
             </p>
             {o.work_notes && (
               <Section title="Про роботи">
@@ -379,6 +381,9 @@ export function ObjectPage() {
         </div>
       )}
 
+      {tab === 'materials' && (
+        <ObjectMaterialsSection objectId={o.id} objectAddress={o.address} disabled={locked} />
+      )}
       {tab === 'expenses' && <ObjectExpensesSection objectId={o.id} disabled={locked} />}
       {tab === 'payments' && <PaymentsSection objectId={o.id} disabled={archived} />}
       {tab === 'photos' && <PhotosSection objectId={o.id} />}
@@ -391,6 +396,7 @@ export function ObjectPage() {
       <ObjectFormSheet open={editing} onOpenChange={setEditing} object={o} />
       <PaymentFormSheet open={paying} onOpenChange={setPaying} objectId={o.id} />
       <ExpenseFormSheet open={spending} onOpenChange={setSpending} objectId={o.id} />
+      <UsageFormSheet open={using} onOpenChange={setUsing} objectId={o.id} />
     </div>
   )
 }

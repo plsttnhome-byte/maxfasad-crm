@@ -24,6 +24,7 @@ import { useObjectSummaries } from '../objects/api'
 import { type DictRow, useDictionary } from '../settings/api'
 import {
   type Expense,
+  expenseCategoryLabel,
   groupByCategory,
   useCancelExpense,
   useExpenseHistory,
@@ -83,7 +84,7 @@ export function ObjectExpensesSection({
           </div>
         </dl>
         <p className="mt-2 text-xs text-muted-foreground">
-          Матеріали записуються через «Використано на об'єкті» (етап 4).
+          Матеріали записуються у вкладці «Матеріали» або через [+] «Використано на об'єкті».
         </p>
       </Section>
 
@@ -164,10 +165,14 @@ function ExpensesByCategory({
           )}
         </Section>
       ) : (
-        groups.map(({ categoryId, items }) => (
+        groups.map(({ key, categoryId, oneTimeName, items }) => (
           <Section
-            key={categoryId}
-            title={byId.get(categoryId)?.name ?? 'Категорія'}
+            key={key}
+            title={
+              categoryId === null
+                ? `${oneTimeName} · разова`
+                : (byId.get(categoryId)?.name ?? 'Категорія')
+            }
             trailing={<Money value={sumK(items)} size="sm" />}
             flush
           >
@@ -189,12 +194,7 @@ function ExpensesByCategory({
           {showCancelled ? 'Сховати скасовані' : `Показати скасовані (${cancelledCount})`}
         </Button>
       )}
-      <ExpenseSheet
-        expense={opened}
-        category={opened ? byId.get(opened.category_id) : undefined}
-        categories={byId}
-        onClose={() => setOpened(null)}
-      />
+      <ExpenseSheet expense={opened} categories={byId} onClose={() => setOpened(null)} />
     </>
   )
 }
@@ -226,6 +226,7 @@ const EXPENSE_FIELDS: Record<string, string> = {
   amount: 'Сума',
   date: 'Дата',
   category_id: 'Категорія',
+  category_name: 'Разова назва',
   object_id: "Об'єкт",
   title: 'Що купили',
   comment: 'Коментар',
@@ -234,12 +235,10 @@ const EXPENSE_FIELDS: Record<string, string> = {
 /** Картка витрати: сума, історія змін, «Змінити», «Скасувати». */
 function ExpenseSheet({
   expense,
-  category,
   categories,
   onClose,
 }: {
   expense: Expense | null
-  category?: DictRow
   categories: Map<string, DictRow>
   onClose: () => void
 }) {
@@ -254,7 +253,10 @@ function ExpenseSheet({
   const e = expense
   const object = e?.object_id ? summaries.data?.find((o) => o.id === e.object_id) : undefined
   const describeField = (field: string, value: unknown) => {
-    if (field === 'category_id') return categories.get(String(value))?.name ?? 'інша'
+    if (field === 'category_id') {
+      if (value === null || value === undefined) return 'разова'
+      return categories.get(String(value))?.name ?? 'інша'
+    }
     if (field === 'object_id') {
       if (!value) return "без об'єкта"
       return summaries.data?.find((o) => o.id === value)?.address ?? 'інший'
@@ -277,7 +279,13 @@ function ExpenseSheet({
             <>
               <SheetHeader className="p-0 pr-8">
                 <SheetTitle className="font-display text-lg font-semibold">
-                  Витрата · {category?.name ?? 'Категорія'}
+                  Витрата · {expenseCategoryLabel(e, categories)}
+                  {e.category_id === null && (
+                    <>
+                      {' '}
+                      <StatusPill tone="info">разова</StatusPill>
+                    </>
+                  )}
                 </SheetTitle>
                 <SheetDescription>
                   {formatDate(e.date)} · {object ? object.address : "без об'єкта"}

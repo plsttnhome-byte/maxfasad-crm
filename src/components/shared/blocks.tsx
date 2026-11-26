@@ -21,7 +21,7 @@ export function Section({
   flush?: boolean
 }) {
   return (
-    <section className={cn('rounded-xl border bg-card', !flush && 'p-4', className)}>
+    <section className={cn('min-w-0 rounded-xl border bg-card', !flush && 'p-4', className)}>
       {(title || trailing || link) && (
         <header
           className={cn('mb-2.5 flex items-center gap-3', flush && 'mb-0 px-4 pt-3.5 pb-1.5')}
@@ -113,7 +113,7 @@ export function ListRow({
 /** Список рядків у картці з розділювачами. */
 export function RowList({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('divide-y overflow-hidden rounded-xl border bg-card', className)}>
+    <div className={cn('min-w-0 divide-y overflow-hidden rounded-xl border bg-card', className)}>
       {children}
     </div>
   )

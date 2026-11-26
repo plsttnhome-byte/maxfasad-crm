@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router'
-import { FullScreenLoader, StagePlaceholder } from '@/components/shared/page'
+import { FullScreenLoader } from '@/components/shared/page'
 import { ForgotPasswordPage, LoginPage, ResetPasswordPage } from '@/features/auth/auth-pages'
 import { RequireAuth } from '@/features/auth/require-auth'
 import { ClientPage, ClientsPage } from '@/features/clients/clients-pages'
@@ -14,8 +14,8 @@ import {
   PasswordSettingsPage,
   SettingsPage,
 } from '@/features/settings/settings-pages'
+import { ItemPage, StockPage } from '@/features/stock/stock-pages'
 import { AppLayout } from './layout'
-import { NAV } from './nav'
 
 /** Сторінка-взірець дизайн-системи: лише в режимі розробки, у збірку для Макса не потрапляє. */
 const StyleGuide = import.meta.env.DEV
@@ -37,17 +37,8 @@ export const routes = [
           { path: 'clients/:id', element: <ClientPage /> },
           { path: 'objects', element: <ObjectsPage /> },
           { path: 'objects/:id', element: <ObjectPage /> },
-          {
-            path: 'stock',
-            element: (
-              <StagePlaceholder
-                title="Склад"
-                icon={NAV.stock.icon}
-                stage={4}
-                items={['Товари, закупівлі, історія', "Використання на об'єктах"]}
-              />
-            ),
-          },
+          { path: 'stock', element: <StockPage /> },
+          { path: 'stock/items/:id', element: <ItemPage /> },
           { path: 'finance', element: <FinancePage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: 'settings/company', element: <CompanySettingsPage /> },

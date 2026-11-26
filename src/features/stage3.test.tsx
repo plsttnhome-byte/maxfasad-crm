@@ -171,9 +171,9 @@ describe('форма витрати', () => {
     expect(insert.mock.calls[0]?.[1]).toMatchObject({ object_id: null, amount: '2000.00' })
   })
 
-  it('«+ Своя категорія» створює категорію в кінці списку й вибирає її', async () => {
+  it('«+ Нова постійна» створює категорію в кінці списку й вибирає її', async () => {
     wrap(<ExpenseFormSheet open onOpenChange={() => {}} objectId="obj-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /Своя/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Нова постійна/ }))
     fireEvent.change(screen.getByLabelText('Назва нової категорії'), {
       target: { value: ' Обід бригади ' },
     })

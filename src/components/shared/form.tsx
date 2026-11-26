@@ -76,6 +76,7 @@ export function ChipGroup<T extends string>({
   onChange,
   onAdd,
   addLabel = 'Своя',
+  extra,
 }: {
   label: string
   options: { value: T; label: string }[]
@@ -83,6 +84,8 @@ export function ChipGroup<T extends string>({
   onChange: (value: T) => void
   onAdd?: () => void
   addLabel?: string
+  /** Додаткові кнопки в кінці ряду (напр. «Разова назва»). */
+  extra?: ReactNode
 }) {
   return (
     <fieldset className="grid min-w-0 gap-2">
@@ -113,6 +116,7 @@ export function ChipGroup<T extends string>({
             <Plus className="size-4" /> {addLabel}
           </button>
         )}
+        {extra}
       </div>
     </fieldset>
   )

@@ -200,7 +200,8 @@ export type Database = {
           amount: number
           cancel_reason: string
           cancelled_at: string | null
-          category_id: string
+          category_id: string | null
+          category_name: string
           comment: string
           created_at: string
           date: string
@@ -214,7 +215,8 @@ export type Database = {
           amount: number
           cancel_reason?: string
           cancelled_at?: string | null
-          category_id: string
+          category_id?: string | null
+          category_name?: string
           comment?: string
           created_at?: string
           date: string
@@ -228,7 +230,8 @@ export type Database = {
           amount?: number
           cancel_reason?: string
           cancelled_at?: string | null
-          category_id?: string
+          category_id?: string | null
+          category_name?: string
           comment?: string
           created_at?: string
           date?: string
@@ -258,6 +261,68 @@ export type Database = {
             columns: ["object_id"]
             isOneToOne: false
             referencedRelation: "v_object_summary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      items: {
+        Row: {
+          archived_at: string | null
+          avg_cost: number | null
+          created_at: string
+          default_sale_price: number | null
+          group_name: string
+          id: string
+          last_purchase_price: number | null
+          min_stock: number | null
+          name: string
+          notes: string
+          owner_id: string
+          stock_qty: number
+          stock_value: number
+          unit_id: string
+          updated_at: string
+        }
+        Insert: {
+          archived_at?: string | null
+          avg_cost?: number | null
+          created_at?: string
+          default_sale_price?: number | null
+          group_name?: string
+          id?: string
+          last_purchase_price?: number | null
+          min_stock?: number | null
+          name: string
+          notes?: string
+          owner_id?: string
+          stock_qty?: number
+          stock_value?: number
+          unit_id: string
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          avg_cost?: number | null
+          created_at?: string
+          default_sale_price?: number | null
+          group_name?: string
+          id?: string
+          last_purchase_price?: number | null
+          min_stock?: number | null
+          name?: string
+          notes?: string
+          owner_id?: string
+          stock_qty?: number
+          stock_value?: number
+          unit_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "items_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "units"
             referencedColumns: ["id"]
           },
         ]
@@ -460,6 +525,62 @@ export type Database = {
         }
         Relationships: []
       }
+      purchases: {
+        Row: {
+          cancel_reason: string
+          cancelled_at: string | null
+          comment: string
+          created_at: string
+          date: string
+          id: string
+          item_id: string
+          owner_id: string
+          qty: number
+          seq: number
+          total: number
+          unit_cost: number
+          updated_at: string
+        }
+        Insert: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date: string
+          id?: string
+          item_id: string
+          owner_id?: string
+          qty: number
+          seq?: number
+          total: number
+          unit_cost: number
+          updated_at?: string
+        }
+        Update: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date?: string
+          id?: string
+          item_id?: string
+          owner_id?: string
+          qty?: number
+          seq?: number
+          total?: number
+          unit_cost?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       units: {
         Row: {
           created_at: string
@@ -490,6 +611,76 @@ export type Database = {
         }
         Relationships: []
       }
+      usages: {
+        Row: {
+          cancel_reason: string
+          cancelled_at: string | null
+          comment: string
+          created_at: string
+          date: string
+          id: string
+          item_id: string
+          object_id: string
+          owner_id: string
+          qty: number
+          seq: number
+          total_cost: number | null
+          updated_at: string
+        }
+        Insert: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date: string
+          id?: string
+          item_id: string
+          object_id: string
+          owner_id?: string
+          qty: number
+          seq?: number
+          total_cost?: number | null
+          updated_at?: string
+        }
+        Update: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date?: string
+          id?: string
+          item_id?: string
+          object_id?: string
+          owner_id?: string
+          qty?: number
+          seq?: number
+          total_cost?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "usages_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usages_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "objects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "usages_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "v_object_summary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       v_object_summary: {
@@ -506,6 +697,7 @@ export type Database = {
           expenses_total: number | null
           id: string | null
           left_to_pay: number | null
+          materials_total: number | null
           name: string | null
           owner_id: string | null
           paid: number | null
@@ -533,12 +725,71 @@ export type Database = {
           },
         ]
       }
+      v_stock_history: {
+        Row: {
+          amount: number | null
+          cancel_reason: string | null
+          cancelled_at: string | null
+          comment: string | null
+          created_at: string | null
+          date: string | null
+          id: string | null
+          item_id: string | null
+          item_name: string | null
+          kind: string | null
+          object_address: string | null
+          object_id: string | null
+          owner_id: string | null
+          qty: number | null
+          seq: number | null
+          unit_cost: number | null
+          unit_name: string | null
+          used_after: boolean | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      cancel_purchase: {
+        Args: { p_id: string; p_reason: string }
+        Returns: undefined
+      }
+      cancel_usage: {
+        Args: { p_id: string; p_reason: string }
+        Returns: undefined
+      }
       check_business_date: { Args: { d: string }; Returns: undefined }
       ensure_starter_data: { Args: never; Returns: boolean }
       kyiv_today: { Args: never; Returns: string }
       list_orphan_photo_files: { Args: never; Returns: string[] }
+      recost_item: { Args: { p_item_id: string }; Returns: undefined }
+      save_purchase: {
+        Args: {
+          p_comment: string
+          p_date: string
+          p_id: string
+          p_item_id: string
+          p_qty: number
+          p_unit_cost: number
+        }
+        Returns: string
+      }
+      save_usage: {
+        Args: {
+          p_comment: string
+          p_date: string
+          p_id: string
+          p_item_id: string
+          p_object_id: string
+          p_qty: number
+        }
+        Returns: string
+      }
+      stock_check_item: {
+        Args: { p_item_id: string; p_new_link: boolean }
+        Returns: undefined
+      }
+      stock_check_qty: { Args: { p_qty: number }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

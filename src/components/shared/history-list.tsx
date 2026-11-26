@@ -32,11 +32,11 @@ export function HistoryList({
   }
 
   return (
-    <section className="grid gap-2">
+    <section className="grid min-w-0 gap-2">
       <h3 className="eyebrow flex items-center gap-1.5">
         <History className="size-3.5" /> Історія змін
       </h3>
-      <ol className="grid gap-2 text-sm">
+      <ol className="grid min-w-0 gap-2 text-sm">
         {rows.map((r) => {
           const before = r.old_values as Record<string, unknown>
           const after = r.new_values as Record<string, unknown>
@@ -44,7 +44,7 @@ export function HistoryList({
             (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),
           )
           return (
-            <li key={r.id} className="rounded-lg bg-muted/60 px-3 py-2">
+            <li key={r.id} className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
               <span className="text-xs text-muted-foreground">
                 {new Date(r.changed_at).toLocaleString('uk-UA', {
                   timeZone: 'Europe/Kyiv',
@@ -55,7 +55,7 @@ export function HistoryList({
                 {r.action === 'cancel' ? 'скасовано' : 'змінено'}
               </span>
               {changes.map((k) => (
-                <div key={k} className="num whitespace-normal">
+                <div key={k} className="num [overflow-wrap:anywhere] whitespace-normal!">
                   {fields[k]}: {describe(k, before[k])} → {describe(k, after[k])}
                 </div>
               ))}

@@ -13,6 +13,8 @@ import {
 import { cn } from '@/lib/utils'
 import { ExpenseFormSheet } from '@/features/expenses/expense-form'
 import { PaymentFormSheet } from '@/features/payments/payment-form'
+import { PurchaseFormSheet } from '@/features/stock/purchase-form'
+import { UsageFormSheet } from '@/features/stock/usage-form'
 import {
   CURRENT_STAGE,
   type LayoutContext,
@@ -20,6 +22,7 @@ import {
   BOTTOM_NAV_RIGHT,
   MENU_NAV,
   type NavItem,
+  type QuickContext,
   QUICK_ACTIONS,
   SIDEBAR_NAV,
 } from './nav'
@@ -30,9 +33,14 @@ export function AppLayout() {
   const [quickOpen, setQuickOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [action, setAction] = useState<string | null>(null)
-  const openQuickAction = (key: string) => {
+  const [actionContext, setActionContext] = useState<QuickContext>({})
+  const openQuickAction = (key: string, ctx: QuickContext = {}) => {
     setQuickOpen(false)
+    setActionContext(ctx)
     setAction(key)
+  }
+  const closeAction = (open: boolean) => {
+    if (!open) setAction(null)
   }
   const context: LayoutContext = { openQuickAction }
 
@@ -55,7 +63,19 @@ export function AppLayout() {
       <MobileMenu open={menuOpen} onOpenChange={setMenuOpen} />
       <QuickAddSheet open={quickOpen} onOpenChange={setQuickOpen} onSelect={openQuickAction} />
       <PaymentFormSheet open={action === 'payment'} onOpenChange={(o) => !o && setAction(null)} />
-      <ExpenseFormSheet open={action === 'expense'} onOpenChange={(o) => !o && setAction(null)} />
+      <ExpenseFormSheet open={action === 'expense'} onOpenChange={closeAction} />
+      <PurchaseFormSheet
+        open={action === 'purchase'}
+        onOpenChange={closeAction}
+        itemId={actionContext.itemId}
+        onRecordUsage={(itemId) => openQuickAction('usage', { itemId })}
+      />
+      <UsageFormSheet
+        open={action === 'usage'}
+        onOpenChange={closeAction}
+        itemId={actionContext.itemId}
+        objectId={actionContext.objectId}
+      />
     </div>
   )
 }

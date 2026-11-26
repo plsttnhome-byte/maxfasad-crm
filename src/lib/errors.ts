@@ -27,7 +27,7 @@ export function errorMessage(error: unknown): string {
   }
 
   // Postgres: our triggers explain the reason in Ukrainian — show it as is
-  if (code === '23505') return 'Запис із такою назвою вже є.'
+  if (code === '23505' && !/[а-яіїєґ]/i.test(text)) return 'Запис із такою назвою вже є.'
   if (/[а-яіїєґ]/i.test(text)) return text
   switch (code) {
     case '23514':

@@ -8,7 +8,10 @@ export type HistoryRow = Tables<'operation_history'>
 export type ExpenseInput = {
   date: string
   amount: string
-  category_id: string
+  /** Постійна категорія або `null` для разової. */
+  category_id: string | null
+  /** Разова назва (лише в цій витраті); для постійної — порожньо. */
+  category_name: string
   object_id: string | null
   title: string
   comment: string
@@ -18,6 +21,7 @@ export const expenseKeys = {
   byObject: (objectId: string) => ['expenses', 'object', objectId] as const,
   general: ['expenses', 'general'] as const,
   titles: (categoryId: string) => ['expenses', 'titles', categoryId] as const,
+  oneTimeNames: ['expenses', 'one-time-names'] as const,
   history: (id: string) => ['expenses', 'history', id] as const,
 }
 
@@ -164,22 +168,67 @@ export function useCreateExpenseCategory() {
   })
 }
 
-/** Групи для списку: категорія → нескасовані суми; порядок — як у довіднику категорій. */
-export function groupByCategory<T extends Pick<Expense, 'category_id'>>(
+/** Підказки разових назв: лише власні витрати (RLS), найновіші першими, без повторів. */
+export function useOneTimeNames(enabled: boolean) {
+  return useQuery({
+    queryKey: expenseKeys.oneTimeNames,
+    enabled,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await db()
+        .from('expenses')
+        .select('category_name')
+        .is('category_id', null)
+        .order('created_at', { ascending: false })
+        .limit(200)
+      if (error) throw error
+      return uniqueTitles(data.map((r) => r.category_name))
+    },
+  })
+}
+
+type CategoryRef = { category_id: string | null; category_name?: string }
+
+/** Назва категорії витрати: постійна — з довідника, разова — з самого запису. */
+export function expenseCategoryLabel(
+  e: CategoryRef,
+  categories: ReadonlyMap<string, { name: string }>,
+): string {
+  if (e.category_id === null) return e.category_name ?? ''
+  return categories.get(e.category_id)?.name ?? 'Категорія'
+}
+
+/**
+ * Групи для списку: постійні категорії — у порядку довідника, далі разові назви за абеткою
+ * (однакові разові назви — одна група, без урахування регістру).
+ */
+export function groupByCategory<T extends CategoryRef>(
   expenses: readonly T[],
   categoryOrder: readonly string[],
-): { categoryId: string; items: T[] }[] {
-  const groups = new Map<string, T[]>()
+): { key: string; categoryId: string | null; oneTimeName: string | null; items: T[] }[] {
+  const groups = new Map<
+    string,
+    { categoryId: string | null; oneTimeName: string | null; items: T[] }
+  >()
   for (const e of expenses) {
-    const list = groups.get(e.category_id) ?? []
-    list.push(e)
-    groups.set(e.category_id, list)
+    const name = (e.category_name ?? '').trim()
+    const key = e.category_id ?? `once:${name.toLowerCase()}`
+    const group = groups.get(key) ?? {
+      categoryId: e.category_id,
+      oneTimeName: e.category_id === null ? name : null,
+      items: [],
+    }
+    group.items.push(e)
+    groups.set(key, group)
   }
-  const rank = (id: string) => {
-    const i = categoryOrder.indexOf(id)
-    return i === -1 ? Number.MAX_SAFE_INTEGER : i
+  const rank = (g: { categoryId: string | null }) => {
+    if (g.categoryId === null) return Number.MAX_SAFE_INTEGER
+    const i = categoryOrder.indexOf(g.categoryId)
+    return i === -1 ? Number.MAX_SAFE_INTEGER - 1 : i
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([categoryId, items]) => ({ categoryId, items }))
+    .sort(
+      ([, a], [, b]) =>
+        rank(a) - rank(b) || (a.oneTimeName ?? '').localeCompare(b.oneTimeName ?? '', 'uk'),
+    )
+    .map(([key, g]) => ({ key, ...g }))
 }

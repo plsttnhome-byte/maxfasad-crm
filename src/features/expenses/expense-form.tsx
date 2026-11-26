@@ -14,14 +14,25 @@ import { parseMoney, todayKyiv } from '@/lib/format'
 import { kopecksToInput, toHryvnias, toKopecks } from '@/lib/money'
 import { objectState, useObjectSummaries } from '../objects/api'
 import { useDictionary } from '../settings/api'
-import { type Expense, useCreateExpenseCategory, useExpenseTitles, useSaveExpense } from './api'
+import { PenLine } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import {
+  type Expense,
+  useCreateExpenseCategory,
+  useExpenseTitles,
+  useOneTimeNames,
+  useSaveExpense,
+} from './api'
 
 /** Значення поля «Об'єкт» для загальної витрати (можна передати як objectId). */
 export const GENERAL_EXPENSE = 'general'
 const GENERAL = GENERAL_EXPENSE
+/** Значення поля категорії для разової назви (у базі — category_id = null). */
+const ONE_TIME = 'one-time'
 
 const schema = z.object({
   category_id: z.string().min(1, 'Виберіть категорію'),
+  category_name: z.string().trim().max(60, 'Не більше 60 символів'),
   amount: z
     .string()
     .trim()
@@ -63,6 +74,7 @@ export function ExpenseFormSheet({
     resolver: zodResolver(schema),
     defaultValues: {
       category_id: '',
+      category_name: '',
       amount: '',
       object_id: objectId ?? '',
       title: '',
@@ -86,7 +98,8 @@ export function ExpenseFormSheet({
     reset(
       expense
         ? {
-            category_id: expense.category_id,
+            category_id: expense.category_id ?? ONE_TIME,
+            category_name: expense.category_name,
             amount: kopecksToInput(toKopecks(expense.amount)),
             object_id: expense.object_id ?? GENERAL,
             title: expense.title,
@@ -95,6 +108,7 @@ export function ExpenseFormSheet({
           }
         : {
             category_id: '',
+            category_name: '',
             amount: '',
             object_id: objectId ?? '',
             title: '',
@@ -115,6 +129,8 @@ export function ExpenseFormSheet({
     .filter((c) => !c.is_hidden || c.id === expense?.category_id)
     .map((c) => ({ value: c.id, label: c.name }))
   const category = allCategories.find((c) => c.id === categoryValue)
+  const oneTime = categoryValue === ONE_TIME
+  const oneTimeNames = useOneTimeNames(open && oneTime)
   const titles = useExpenseTitles(category?.requires_title ? category.id : undefined)
   const showTitle = Boolean(category?.requires_title || expense?.title)
 
@@ -161,6 +177,11 @@ export function ExpenseFormSheet({
 
   const submit = (addAnother: boolean) =>
     form.handleSubmit((v) => {
+      const isOneTime = v.category_id === ONE_TIME
+      if (isOneTime && !v.category_name.trim()) {
+        form.setError('category_name', { message: 'Вкажіть назву разової категорії' })
+        return
+      }
       const cat = allCategories.find((c) => c.id === v.category_id)
       if (cat?.requires_title && !v.title.trim()) {
         form.setError('title', { message: 'Вкажіть, що саме купили' })
@@ -170,7 +191,8 @@ export function ExpenseFormSheet({
         .mutateAsync({
           id: expense?.id,
           values: {
-            category_id: v.category_id,
+            category_id: isOneTime ? null : v.category_id,
+            category_name: isOneTime ? v.category_name.trim() : '',
             amount: toHryvnias(parseMoney(v.amount) ?? 0),
             object_id: v.object_id === GENERAL ? null : v.object_id,
             title: v.title.trim(),
@@ -237,6 +259,25 @@ export function ExpenseFormSheet({
             value={categoryValue || null}
             onChange={(id) => setValue('category_id', id, { shouldValidate: true })}
             onAdd={adding ? undefined : () => setAdding(true)}
+            addLabel="Нова постійна"
+            extra={
+              <button
+                type="button"
+                aria-pressed={oneTime}
+                onClick={() => {
+                  setAdding(false)
+                  setValue('category_id', ONE_TIME, { shouldValidate: true })
+                }}
+                className={cn(
+                  'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-dashed px-3.5 text-sm font-medium transition-colors',
+                  oneTime
+                    ? 'border-solid border-foreground bg-foreground text-primary-foreground'
+                    : 'border-input text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <PenLine className="size-4" /> Разова назва
+              </button>
+            }
           />
           {adding && (
             <div className="flex gap-2">
@@ -264,6 +305,29 @@ export function ExpenseFormSheet({
                 Додати
               </Button>
             </div>
+          )}
+          {oneTime && (
+            <FormField
+              label="Разова категорія"
+              htmlFor="expense-category-name"
+              error={errors.category_name?.message}
+              hint="Лише для цієї витрати — у налаштуваннях не з'явиться."
+            >
+              <Input
+                id="expense-category-name"
+                list="expense-category-name-suggestions"
+                autoComplete="off"
+                maxLength={60}
+                placeholder="напр. Обід бригади"
+                {...form.register('category_name')}
+                aria-invalid={Boolean(errors.category_name)}
+              />
+              <datalist id="expense-category-name-suggestions">
+                {(oneTimeNames.data ?? []).map((t) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </FormField>
           )}
           {errors.category_id?.message && (
             <p role="alert" className="text-sm text-destructive">

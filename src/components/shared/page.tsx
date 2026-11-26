@@ -29,7 +29,8 @@ export function PageHeader({
           {back.label}
         </Link>
       )}
-      <div className="flex items-end justify-between gap-3">
+      {/* flex-wrap: на дуже вузькому екрані дії переходять під заголовок, а не розширюють сторінку */}
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
         <div className="grid min-w-0 gap-0.5">
           {eyebrow && <span className="eyebrow">{eyebrow}</span>}
           <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[28px]">
