@@ -581,6 +581,125 @@ export type Database = {
           },
         ]
       }
+      sale_items: {
+        Row: {
+          cancel_reason: string
+          cancelled_at: string | null
+          cost: number | null
+          created_at: string
+          id: string
+          item_id: string
+          list_amount: number
+          list_price: number
+          owner_id: string
+          qty: number
+          revenue: number | null
+          sale_id: string
+          seq: number
+          updated_at: string
+        }
+        Insert: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          cost?: number | null
+          created_at?: string
+          id?: string
+          item_id: string
+          list_amount: number
+          list_price: number
+          owner_id?: string
+          qty: number
+          revenue?: number | null
+          sale_id: string
+          seq?: number
+          updated_at?: string
+        }
+        Update: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          cost?: number | null
+          created_at?: string
+          id?: string
+          item_id?: string
+          list_amount?: number
+          list_price?: number
+          owner_id?: string
+          qty?: number
+          revenue?: number | null
+          sale_id?: string
+          seq?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_items_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sale_items_sale_id_fkey"
+            columns: ["sale_id"]
+            isOneToOne: false
+            referencedRelation: "sales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales: {
+        Row: {
+          amount_received: number
+          buyer_name: string
+          cancel_reason: string
+          cancelled_at: string | null
+          client_id: string | null
+          comment: string
+          created_at: string
+          date: string
+          id: string
+          list_total: number
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          amount_received: number
+          buyer_name?: string
+          cancel_reason?: string
+          cancelled_at?: string | null
+          client_id?: string | null
+          comment?: string
+          created_at?: string
+          date: string
+          id?: string
+          list_total?: number
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          amount_received?: number
+          buyer_name?: string
+          cancel_reason?: string
+          cancelled_at?: string | null
+          client_id?: string | null
+          comment?: string
+          created_at?: string
+          date?: string
+          id?: string
+          list_total?: number
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       units: {
         Row: {
           created_at: string
@@ -728,6 +847,7 @@ export type Database = {
       v_stock_history: {
         Row: {
           amount: number | null
+          buyer: string | null
           cancel_reason: string | null
           cancelled_at: string | null
           comment: string | null
@@ -741,6 +861,7 @@ export type Database = {
           object_id: string | null
           owner_id: string | null
           qty: number | null
+          sale_id: string | null
           seq: number | null
           unit_cost: number | null
           unit_name: string | null
@@ -751,6 +872,10 @@ export type Database = {
     }
     Functions: {
       cancel_purchase: {
+        Args: { p_id: string; p_reason: string }
+        Returns: undefined
+      }
+      cancel_sale: {
         Args: { p_id: string; p_reason: string }
         Returns: undefined
       }
@@ -771,6 +896,19 @@ export type Database = {
           p_item_id: string
           p_qty: number
           p_unit_cost: number
+        }
+        Returns: string
+      }
+      save_sale: {
+        Args: {
+          p_amount_received: number
+          p_buyer_name: string
+          p_client_id: string
+          p_comment: string
+          p_date: string
+          p_id: string
+          p_is_new: boolean
+          p_lines: Json
         }
         Returns: string
       }

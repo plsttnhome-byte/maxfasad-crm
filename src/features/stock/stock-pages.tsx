@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   ArrowDownLeft,
   ArrowUpRight,
+  ShoppingCart,
   CircleCheck,
   Package,
   PackageMinus,
@@ -36,6 +37,8 @@ import {
 import { ItemFormSheet } from './item-form'
 import { PurchaseFormSheet } from './purchase-form'
 import { StockRecordSheet } from './record-sheet'
+import { SaleFormSheet } from '../sales/sale-form'
+import { SaleSheet } from '../sales/sale-sheet'
 import { UsageFormSheet } from './usage-form'
 
 type Tab = 'items' | 'purchases' | 'history'
@@ -383,7 +386,7 @@ function ReplenishList({ items }: { items: Item[] }) {
   )
 }
 
-/** Рядок руху складу: «+» надходження, «−» списання на об'єкт. */
+/** Рядок руху складу: «+» надходження, «−» списання на об'єкт або продаж. */
 function MovementRow({
   r,
   onOpen,
@@ -394,20 +397,28 @@ function MovementRow({
   showItem?: boolean
 }) {
   const isPurchase = r.kind === 'purchase'
+  const isSale = r.kind === 'sale'
   const qty = `${isPurchase ? '+' : '−'}${formatQty(r.qty)} ${r.unit_name ?? ''}`
+  const where = isSale ? `продаж · ${r.buyer ?? 'роздріб'}` : r.object_address
   return (
     <ListRow
-      icon={isPurchase ? ArrowDownLeft : ArrowUpRight}
+      icon={isPurchase ? ArrowDownLeft : isSale ? ShoppingCart : ArrowUpRight}
       onClick={onOpen}
       title={
         <span className="flex flex-wrap items-center gap-x-2">
-          {showItem ? r.item_name : isPurchase ? 'Закупівля' : r.object_address}
+          {showItem ? r.item_name : isPurchase ? 'Закупівля' : where}
           {r.cancelled_at && <StatusPill tone="muted">Скасовано</StatusPill>}
         </span>
       }
       subtitle={[
         formatDate(r.date ?? ''),
-        isPurchase ? `${formatPrice(r.unit_cost)}/од.` : showItem ? r.object_address : "на об'єкт",
+        isPurchase
+          ? `${formatPrice(r.unit_cost)}/од.`
+          : showItem
+            ? where
+            : isSale
+              ? 'собівартість'
+              : "на об'єкт",
         r.comment,
       ]
         .filter(Boolean)
@@ -431,7 +442,8 @@ function MovementRow({
 /** Закупівлі або вся історія руху (з фільтром напрямку); скасовані — за перемикачем. */
 function MovementsTab({ kind }: { kind?: 'purchase' }) {
   const history = useStockHistory()
-  const [direction, setDirection] = useState<'all' | 'purchase' | 'usage'>(kind ?? 'all')
+  const [direction, setDirection] = useState<'all' | 'purchase' | 'usage' | 'sale'>(kind ?? 'all')
+  const [openedSale, setOpenedSale] = useState<string | null>(null)
   const [showCancelled, setShowCancelled] = useState(false)
   const [opened, setOpened] = useState<StockRow | null>(null)
   const [query, setQuery] = useState('')
@@ -464,6 +476,7 @@ function MovementsTab({ kind }: { kind?: 'purchase' }) {
             { value: 'all', label: 'Усі' },
             { value: 'purchase', label: 'Надходження' },
             { value: 'usage', label: "На об'єкти" },
+            { value: 'sale', label: 'Продажі' },
           ]}
         />
       )}
@@ -475,7 +488,11 @@ function MovementsTab({ kind }: { kind?: 'purchase' }) {
         (visible.length > 0 ? (
           <div className="min-w-0 divide-y overflow-hidden rounded-xl border bg-card">
             {visible.map((r) => (
-              <MovementRow key={`${r.kind}-${r.id}`} r={r} onOpen={() => setOpened(r)} />
+              <MovementRow
+                key={`${r.kind}-${r.id}`}
+                r={r}
+                onOpen={() => (r.kind === 'sale' ? setOpenedSale(r.sale_id) : setOpened(r))}
+              />
             ))}
           </div>
         ) : (
@@ -495,6 +512,7 @@ function MovementsTab({ kind }: { kind?: 'purchase' }) {
         </Button>
       )}
       <StockRecordSheet record={opened} onClose={() => setOpened(null)} />
+      <SaleSheet saleId={openedSale} onClose={() => setOpenedSale(null)} />
     </div>
   )
 }
@@ -510,6 +528,8 @@ export function ItemPage() {
   const [buying, setBuying] = useState(false)
   const [using, setUsing] = useState(false)
   const [opened, setOpened] = useState<StockRow | null>(null)
+  const [openedSale, setOpenedSale] = useState<string | null>(null)
+  const [selling, setSelling] = useState(false)
   const [showCancelled, setShowCancelled] = useState(false)
 
   if (items.isPending) return <ListSkeleton rows={3} />
@@ -630,10 +650,19 @@ export function ItemPage() {
             >
               <PackageMinus /> На об'єкт
             </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="col-span-2"
+              onClick={() => setSelling(true)}
+              disabled={archived || zero}
+            >
+              <ShoppingCart /> Продати
+            </Button>
           </div>
           {archived ? (
             <p className="text-xs text-muted-foreground">
-              Товар в архіві: нових закупівель і використань немає.
+              Товар в архіві: нових закупівель, використань і продажів немає.
             </p>
           ) : zero ? (
             <p className="text-xs text-muted-foreground">На складі 0 — спершу додайте закупівлю.</p>
@@ -673,7 +702,7 @@ export function ItemPage() {
                 key={`${r.kind}-${r.id}`}
                 r={r}
                 showItem={false}
-                onOpen={() => setOpened(r)}
+                onOpen={() => (r.kind === 'sale' ? setOpenedSale(r.sale_id) : setOpened(r))}
               />
             ))}
           </div>
@@ -698,6 +727,8 @@ export function ItemPage() {
       />
       <UsageFormSheet open={using} onOpenChange={setUsing} itemId={item.id} />
       <StockRecordSheet record={opened} onClose={() => setOpened(null)} />
+      <SaleSheet saleId={openedSale} onClose={() => setOpenedSale(null)} />
+      <SaleFormSheet open={selling} onOpenChange={setSelling} itemId={item.id} />
     </div>
   )
 }

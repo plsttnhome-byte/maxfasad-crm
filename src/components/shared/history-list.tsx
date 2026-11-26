@@ -10,21 +10,24 @@ const DATE_FIELDS = new Set(['date'])
 
 /**
  * Історія змін запису з operation_history: «Сума: 1 500 грн → 1 200 грн».
- * `fields` — які поля показувати і як їх назвати; `format` — власний опис значення (напр. назва категорії).
+ * `fields` — які поля показувати і як їх назвати (або функція — для записів різних таблиць);
+ * `format` — власний опис значення (напр. назва категорії); `rowLabel` — підпис запису (напр. товар рядка).
  */
 export function HistoryList({
   rows,
   fields,
   format,
+  rowLabel,
 }: {
   rows: HistoryRow[]
-  fields: Record<string, string>
-  format?: (field: string, value: unknown) => string | undefined
+  fields: Record<string, string> | ((row: HistoryRow) => Record<string, string>)
+  format?: (field: string, value: unknown, row: HistoryRow) => string | undefined
+  rowLabel?: (row: HistoryRow) => string | undefined
 }) {
   if (rows.length === 0) return null
 
-  const describe = (field: string, value: unknown): string => {
-    const custom = format?.(field, value)
+  const describe = (field: string, value: unknown, row: HistoryRow): string => {
+    const custom = format?.(field, value, row)
     if (custom !== undefined) return custom
     if (MONEY_FIELDS.has(field)) return formatMoney(toKopecks(value as number))
     if (DATE_FIELDS.has(field) && typeof value === 'string') return formatDate(value)
@@ -40,7 +43,9 @@ export function HistoryList({
         {rows.map((r) => {
           const before = r.old_values as Record<string, unknown>
           const after = r.new_values as Record<string, unknown>
-          const changes = Object.keys(fields).filter(
+          const labels = typeof fields === 'function' ? fields(r) : fields
+          const label = rowLabel?.(r)
+          const changes = Object.keys(labels).filter(
             (k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]),
           )
           return (
@@ -52,11 +57,16 @@ export function HistoryList({
                   timeStyle: 'short',
                 })}
                 {' · '}
-                {r.action === 'cancel' ? 'скасовано' : 'змінено'}
+                {r.action === 'cancel'
+                  ? 'скасовано'
+                  : r.source === 'recost'
+                    ? 'перераховано'
+                    : 'змінено'}
+                {label ? ` · ${label}` : ''}
               </span>
               {changes.map((k) => (
                 <div key={k} className="num [overflow-wrap:anywhere] whitespace-normal!">
-                  {fields[k]}: {describe(k, before[k])} → {describe(k, after[k])}
+                  {labels[k]}: {describe(k, before[k], r)} → {describe(k, after[k], r)}
                 </div>
               ))}
               {r.action === 'cancel' &&

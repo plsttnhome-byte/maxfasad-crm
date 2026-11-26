@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils'
 import { ExpenseFormSheet } from '@/features/expenses/expense-form'
 import { PaymentFormSheet } from '@/features/payments/payment-form'
+import { SaleFormSheet } from '@/features/sales/sale-form'
 import { PurchaseFormSheet } from '@/features/stock/purchase-form'
 import { UsageFormSheet } from '@/features/stock/usage-form'
 import {
@@ -69,6 +70,11 @@ export function AppLayout() {
         onOpenChange={closeAction}
         itemId={actionContext.itemId}
         onRecordUsage={(itemId) => openQuickAction('usage', { itemId })}
+      />
+      <SaleFormSheet
+        open={action === 'sale'}
+        onOpenChange={closeAction}
+        itemId={actionContext.itemId}
       />
       <UsageFormSheet
         open={action === 'usage'}
@@ -205,7 +211,7 @@ function QuickAddSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="gap-3 rounded-t-2xl bg-card p-5 pb-[max(20px,env(safe-area-inset-bottom))] md:inset-x-auto md:top-1/2 md:bottom-auto md:left-1/2 md:w-[440px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border"
+        className="gap-3 rounded-t-2xl bg-card p-5 pb-[max(20px,env(safe-area-inset-bottom))] md:w-[440px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:data-[side=bottom]:inset-x-auto md:data-[side=bottom]:top-1/2 md:data-[side=bottom]:bottom-auto md:data-[side=bottom]:left-1/2"
       >
         <SheetHeader className="p-0">
           <SheetTitle className="font-display text-lg font-semibold">Додати</SheetTitle>

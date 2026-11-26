@@ -14,6 +14,8 @@ import { ObjectFormSheet } from '../objects/object-form'
 import { objectState, useObjectSummaries } from '../objects/api'
 import { useClient, useClients, useSetClientArchived } from './api'
 import { ClientFormSheet } from './client-form'
+import { saleTotals, useClientSales } from '../sales/api'
+import { ClientSalesSection } from '../sales/sales-section'
 
 type Filter = 'active' | 'with_objects' | 'archived'
 
@@ -136,6 +138,10 @@ export function ClientPage() {
     () => (objects.data ?? []).filter((o) => o.client_id === id),
     [objects.data, id],
   )
+  const clientSales = useClientSales(id)
+  const salesReceived = (clientSales.data ?? [])
+    .filter((s) => !s.cancelled_at)
+    .reduce((sum, s) => sum + saleTotals(s).received, 0)
   const totals = useMemo(
     () =>
       own.reduce(
@@ -263,12 +269,15 @@ export function ClientPage() {
                   <Money value={totals.paid} size="sm" />
                 </dd>
               </div>
-              <div className="flex justify-between gap-3 text-muted-foreground">
-                <dt>Продажі</dt>
-                <dd>з'являться на етапі 5</dd>
+              <div className="flex justify-between gap-3">
+                <dt>Отримано за продажі</dt>
+                <dd>
+                  <Money value={salesReceived} size="sm" />
+                </dd>
               </div>
             </dl>
           </Section>
+          <ClientSalesSection clientId={c.id} />
           {(c.address || c.notes) && (
             <Section title="Дані">
               <dl className="grid gap-2 text-sm">

@@ -259,5 +259,7 @@ export function usageToRow(u: Usage, objectAddress: string): StockRow {
     cancel_reason: u.cancel_reason,
     created_at: u.created_at,
     used_after: false,
+    sale_id: null,
+    buyer: null,
   }
 }
