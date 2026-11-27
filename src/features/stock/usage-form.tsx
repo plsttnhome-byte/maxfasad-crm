@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Info, TriangleAlert } from 'lucide-react'
+import { Info, Lock, TriangleAlert } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { estimateCostKopecks, shortageQty } from '@/lib/calc/stock'
 import { errorMessage } from '@/lib/errors'
-import { decimalToInput, formatQty, parseDecimal, todayKyiv } from '@/lib/format'
+import { decimalToInput, formatDate, formatQty, parseDecimal, todayKyiv } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { objectState, useObjectSummaries } from '../objects/api'
 import { type StockRow, useItems, useObjectUsages, useSaveUsage } from './api'
@@ -153,9 +153,36 @@ export function UsageFormSheet({
   const profitBefore = priceK === null ? null : priceK - materialsBefore - expensesK
   const profitAfter = priceK === null ? null : priceK - materialsAfter - expensesK
 
+  // Матеріал завершеного об'єкта: змінюється лише кількість; різниця собівартості — виправлення
+  const completedObject = usage
+    ? (objects.data ?? []).find((o) => o.id === usage.object_id && o.completed_at)
+    : undefined
+  const locked = Boolean(completedObject && usage && !usage.cancelled_at)
+  const correction = locked && usage ? toKopecks(usage.amount) - estimate : 0
+
   const submit = (addAnother: boolean) =>
     form.handleSubmit((v) => {
       if (shortage > 0) return
+      if (locked && usage) {
+        return save
+          .mutateAsync({
+            id: usage.id ?? undefined,
+            values: {
+              object_id: usage.object_id ?? '',
+              item_id: usage.item_id ?? '',
+              qty: parseDecimal(v.qty, 3) ?? '0',
+              date: usage.date ?? v.date,
+              comment: usage.comment ?? '',
+            },
+          })
+          .then(
+            () => {
+              toast.success('Кількість змінено — різницю враховано у виправленнях')
+              onOpenChange(false)
+            },
+            (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+          )
+      }
       return save
         .mutateAsync({
           id: target?.id || undefined,
@@ -185,7 +212,13 @@ export function UsageFormSheet({
       <FormSheet
         open={open && !buying}
         onOpenChange={onOpenChange}
-        title={usage || existing ? 'Змінити кількість' : "Використано на об'єкті"}
+        title={
+          locked
+            ? "Змінити кількість (об'єкт завершено)"
+            : usage || existing
+              ? 'Змінити кількість'
+              : "Використано на об'єкті"
+        }
         footer={
           usage ? (
             <>
@@ -229,30 +262,66 @@ export function UsageFormSheet({
             void submit(false)
           }}
         >
-          <FormField label="Об'єкт" htmlFor="usage-object" error={errors.object_id?.message}>
-            <NativeSelect
-              id="usage-object"
-              {...form.register('object_id')}
-              aria-invalid={Boolean(errors.object_id)}
-            >
-              <option value="" disabled>
-                Виберіть об'єкт
-              </option>
-              {choices.map((o) => (
-                <option key={o.id} value={o.id ?? ''}>
-                  {o.address} · {o.client_name}
-                </option>
-              ))}
-            </NativeSelect>
-          </FormField>
+          {locked && usage && (
+            <>
+              <p className="flex gap-2 rounded-xl bg-info-soft p-3.5 text-[13px] text-info">
+                <Lock className="size-4 shrink-0" />
+                <span>
+                  Об'єкт завершено: можна змінити лише кількість (зокрема дописати забуте). Різниця
+                  собівартості піде у «Виправлення завершених об'єктів» поточного місяця; фінальний
+                  прибуток не зміниться.
+                </span>
+              </p>
+              <dl className="grid gap-1 rounded-xl border p-3.5 text-sm">
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt className="text-muted-foreground">Об'єкт</dt>
+                  <dd className="break-words">{completedObject?.address}</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt className="text-muted-foreground">Товар</dt>
+                  <dd className="break-words">{usage.item_name}</dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt className="text-muted-foreground">Дата</dt>
+                  <dd>{formatDate(usage.date ?? '')}</dd>
+                </div>
+                {usage.comment && (
+                  <div className="flex flex-wrap justify-between gap-x-3">
+                    <dt className="text-muted-foreground">Коментар</dt>
+                    <dd className="break-words">{usage.comment}</dd>
+                  </div>
+                )}
+              </dl>
+            </>
+          )}
+          {!locked && (
+            <>
+              <FormField label="Об'єкт" htmlFor="usage-object" error={errors.object_id?.message}>
+                <NativeSelect
+                  id="usage-object"
+                  {...form.register('object_id')}
+                  aria-invalid={Boolean(errors.object_id)}
+                >
+                  <option value="" disabled>
+                    Виберіть об'єкт
+                  </option>
+                  {choices.map((o) => (
+                    <option key={o.id} value={o.id ?? ''}>
+                      {o.address} · {o.client_name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </FormField>
 
-          <ItemPicker
-            id="usage-item"
-            value={itemValue}
-            onChange={(id) => setValue('item_id', id, { shouldValidate: true })}
-            error={errors.item_id?.message}
-            keepId={usage?.item_id ?? undefined}
-          />
+              <ItemPicker
+                id="usage-item"
+                value={itemValue}
+                onChange={(id) => setValue('item_id', id, { shouldValidate: true })}
+                error={errors.item_id?.message}
+                keepId={usage?.item_id ?? undefined}
+              />
+            </>
+          )}
 
           {existing && (
             <p className="flex gap-2 rounded-xl bg-info-soft p-3.5 text-[13px] text-info">
@@ -304,29 +373,51 @@ export function UsageFormSheet({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Дата" htmlFor="usage-date" error={errors.date?.message}>
-              <Input
-                id="usage-date"
-                type="date"
-                min="2020-01-01"
-                max={todayKyiv()}
-                {...form.register('date')}
-              />
-            </FormField>
-            <FormField label="Коментар" htmlFor="usage-comment" error={errors.comment?.message}>
-              <Input id="usage-comment" placeholder="необов'язково" {...form.register('comment')} />
-            </FormField>
-          </div>
+          {locked && item && qty && (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/70 p-3.5 text-[13px]">
+              <span>Виправлення поточного місяця (приблизно)</span>
+              <Money value={correction} size="sm" sign="always" tone="auto" />
+            </div>
+          )}
 
-          {summary && profitBefore !== null && profitAfter !== null && item && qty && (
-            <ImpactNote
-              title="Прибуток об'єкта після збереження (приблизно)"
-              before={<Money value={profitBefore} size="sm" tone="auto" className="font-normal" />}
-              after={<Money value={profitAfter} size="sm" tone="auto" />}
-            >
-              <LayerBar price={priceK} materials={materialsAfter} expenses={expensesK} size="sm" />
-            </ImpactNote>
+          {!locked && (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="Дата" htmlFor="usage-date" error={errors.date?.message}>
+                  <Input
+                    id="usage-date"
+                    type="date"
+                    min="2020-01-01"
+                    max={todayKyiv()}
+                    {...form.register('date')}
+                  />
+                </FormField>
+                <FormField label="Коментар" htmlFor="usage-comment" error={errors.comment?.message}>
+                  <Input
+                    id="usage-comment"
+                    placeholder="необов'язково"
+                    {...form.register('comment')}
+                  />
+                </FormField>
+              </div>
+
+              {summary && profitBefore !== null && profitAfter !== null && item && qty && (
+                <ImpactNote
+                  title="Прибуток об'єкта після збереження (приблизно)"
+                  before={
+                    <Money value={profitBefore} size="sm" tone="auto" className="font-normal" />
+                  }
+                  after={<Money value={profitAfter} size="sm" tone="auto" />}
+                >
+                  <LayerBar
+                    price={priceK}
+                    materials={materialsAfter}
+                    expenses={expensesK}
+                    size="sm"
+                  />
+                </ImpactNote>
+              )}
+            </>
           )}
 
           {errors.root?.message && (

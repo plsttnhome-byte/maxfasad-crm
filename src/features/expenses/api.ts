@@ -124,9 +124,24 @@ function useInvalidateExpenses() {
 export function useSaveExpense() {
   const invalidate = useInvalidateExpenses()
   return useMutation({
-    mutationFn: async ({ id, values }: { id?: string; values: ExpenseInput }) => {
+    mutationFn: async ({
+      id,
+      values,
+      amountOnly,
+    }: {
+      id?: string
+      values: ExpenseInput
+      /** Витрата завершеного об'єкта: змінюється лише сума (решта полів зафіксована). */
+      amountOnly?: boolean
+    }) => {
       // amount — рядок «1200.50», щоб не втрачати копійки
-      const payload = { ...values, amount: values.amount as unknown as number }
+      const amount = values.amount as unknown as number
+      if (id && amountOnly) {
+        const { error } = await db().from('expenses').update({ amount }).eq('id', id)
+        if (error) throw error
+        return
+      }
+      const payload = { ...values, amount }
       const { error } = id
         ? await db().from('expenses').update(payload).eq('id', id)
         : await db().from('expenses').insert(payload)

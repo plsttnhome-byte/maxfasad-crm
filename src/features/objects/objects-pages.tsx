@@ -26,6 +26,7 @@ import { useClient } from '../clients/api'
 import { ExpenseFormSheet } from '../expenses/expense-form'
 import { ObjectExpensesSection } from '../expenses/expenses-section'
 import { ObjectMaterialsSection } from '../stock/object-materials'
+import { useObjectUsages } from '../stock/api'
 import { UsageFormSheet } from '../stock/usage-form'
 import { PaymentsSection } from '../payments/payments-section'
 import { PaymentFormSheet } from '../payments/payment-form'
@@ -39,6 +40,7 @@ import {
   useObjectSummaries,
   useSetObjectArchived,
 } from './api'
+import { CompleteObjectDialog, CorrectionsSection, FinalResultSection } from './completion'
 import { ObjectFormSheet } from './object-form'
 
 /** «Залишилось отримати» / «Переплата» / «Оплачено» для рядка списку. */
@@ -197,6 +199,8 @@ export function ObjectPage() {
   const [paying, setPaying] = useState(false)
   const [spending, setSpending] = useState(false)
   const [using, setUsing] = useState(false)
+  const [completing, setCompleting] = useState(false)
+  const usages = useObjectUsages(id)
   const navigate = useNavigate()
 
   const tab = (TABS.find((t) => t.value === params.get('tab'))?.value ?? 'overview') as Tab
@@ -222,7 +226,9 @@ export function ObjectPage() {
   const cost = toKopecks(summary?.cost_total ?? 0)
   const expenses = toKopecks(summary?.expenses_total ?? 0)
   const materials = cost - expenses
-  const locked = archived || Boolean(o.completed_at)
+  const completed = Boolean(o.completed_at)
+  const locked = archived || completed
+  const materialsCount = (usages.data ?? []).filter((u) => !u.cancelled_at).length
   const c = client.data
 
   const toggleArchive = () =>
@@ -290,25 +296,46 @@ export function ObjectPage() {
       {tab === 'overview' && (
         <div className="grid gap-4 md:grid-cols-2 md:items-start">
           <div className="grid gap-4">
-            <Section title={o.completed_at ? 'Фінальний прибуток 🔒' : 'Очікуваний прибуток'}>
-              {price === null ? (
-                <div className="grid gap-2">
-                  <span className="font-semibold">Вкажіть вартість робіт</span>
-                  <Button variant="outline" className="w-fit" onClick={() => setEditing(true)}>
-                    <Pencil /> Вказати вартість
-                  </Button>
-                </div>
-              ) : (
-                <div className="grid gap-1">
-                  <Money value={price - cost} size="xl" tone="auto" />
-                  <span className="text-sm text-muted-foreground">
-                    з вартості робіт <Money value={price} size="sm" className="text-foreground" />
-                  </span>
-                </div>
-              )}
-              <LayerBar price={price} materials={materials} expenses={expenses} className="my-3" />
-              <LayerLegend price={price} materials={materials} expenses={expenses} />
-            </Section>
+            {completed ? (
+              <FinalResultSection
+                o={o}
+                onShowCorrections={() =>
+                  document
+                    .getElementById('object-corrections')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+              />
+            ) : (
+              <Section title="Очікуваний прибуток">
+                {price === null ? (
+                  <div className="grid gap-2">
+                    <span className="font-semibold">Вкажіть вартість робіт</span>
+                    <Button variant="outline" className="w-fit" onClick={() => setEditing(true)}>
+                      <Pencil /> Вказати вартість
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid gap-1">
+                    <Money
+                      value={price - cost}
+                      size="xl"
+                      tone="auto"
+                      className="whitespace-normal!"
+                    />
+                    <span className="text-sm text-muted-foreground">
+                      з вартості робіт <Money value={price} size="sm" className="text-foreground" />
+                    </span>
+                  </div>
+                )}
+                <LayerBar
+                  price={price}
+                  materials={materials}
+                  expenses={expenses}
+                  className="my-3"
+                />
+                <LayerLegend price={price} materials={materials} expenses={expenses} />
+              </Section>
+            )}
             <Section title="Оплата">
               <dl className="grid gap-2 text-sm">
                 <div className="flex justify-between gap-3">
@@ -354,15 +381,29 @@ export function ObjectPage() {
               <Button size="lg" variant="outline" onClick={() => setUsing(true)} disabled={locked}>
                 <Package /> Матеріали
               </Button>
-              <Button size="lg" variant="outline" disabled title="З'явиться на етапі 6">
-                <CheckCircle2 /> Завершити
+              <Button
+                size="lg"
+                variant="outline"
+                onClick={() => setCompleting(true)}
+                disabled={locked || price === null}
+              >
+                <CheckCircle2 /> {completed ? 'Завершено' : 'Завершити'}
               </Button>
             </div>
             <p className="-mt-2 text-xs text-muted-foreground">
               {archived
                 ? "Об'єкт в архіві: нових оплат і витрат немає."
-                : "Завершення об'єкта — етап 6."}
+                : completed
+                  ? "Об'єкт завершено: можна змінити лише суму витрати чи кількість матеріалу або скасувати їх — різниця піде у виправлення поточного місяця."
+                  : price === null
+                    ? "Щоб завершити об'єкт, вкажіть вартість робіт."
+                    : 'Завершення фіксує фінальний прибуток назавжди.'}
             </p>
+            {completed && (
+              <div id="object-corrections" className="scroll-mt-20">
+                <CorrectionsSection o={o} />
+              </div>
+            )}
             {o.work_notes && (
               <Section title="Про роботи">
                 <p className="text-sm whitespace-pre-line">{o.work_notes}</p>
@@ -397,6 +438,17 @@ export function ObjectPage() {
       <PaymentFormSheet open={paying} onOpenChange={setPaying} objectId={o.id} />
       <ExpenseFormSheet open={spending} onOpenChange={setSpending} objectId={o.id} />
       <UsageFormSheet open={using} onOpenChange={setUsing} objectId={o.id} />
+      <CompleteObjectDialog
+        open={completing}
+        onOpenChange={setCompleting}
+        o={o}
+        summary={summary}
+        materialsCount={materialsCount}
+        onAddMaterials={() => {
+          setCompleting(false)
+          setUsing(true)
+        }}
+      />
     </div>
   )
 }

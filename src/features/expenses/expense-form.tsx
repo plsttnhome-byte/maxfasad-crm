@@ -10,14 +10,15 @@ import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { errorMessage } from '@/lib/errors'
-import { parseMoney, todayKyiv } from '@/lib/format'
+import { formatDate, parseMoney, todayKyiv } from '@/lib/format'
 import { kopecksToInput, toHryvnias, toKopecks } from '@/lib/money'
 import { objectState, useObjectSummaries } from '../objects/api'
 import { useDictionary } from '../settings/api'
-import { PenLine } from 'lucide-react'
+import { Lock, PenLine } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import {
   type Expense,
+  expenseCategoryLabel,
   useCreateExpenseCategory,
   useExpenseTitles,
   useOneTimeNames,
@@ -157,6 +158,13 @@ export function ExpenseFormSheet({
   const profitBefore = priceK === null ? null : priceK - costBefore
   const profitAfter = priceK === null ? null : priceK - materials - expensesAfter
 
+  // Витрата завершеного об'єкта: змінюється лише сума; різниця — виправлення поточного місяця
+  const completedObject = expense?.object_id
+    ? (objects.data ?? []).find((o) => o.id === expense.object_id && o.completed_at)
+    : undefined
+  const locked = Boolean(completedObject && expense && !expense.cancelled_at)
+  const correction = locked && expense ? toKopecks(expense.amount) - amountK : 0
+
   const addCategory = () => {
     const name = newName.trim()
     if (!name) return
@@ -177,6 +185,29 @@ export function ExpenseFormSheet({
 
   const submit = (addAnother: boolean) =>
     form.handleSubmit((v) => {
+      if (locked && expense) {
+        return save
+          .mutateAsync({
+            id: expense.id,
+            values: {
+              category_id: expense.category_id,
+              category_name: expense.category_name,
+              amount: toHryvnias(parseMoney(v.amount) ?? 0),
+              object_id: expense.object_id,
+              title: expense.title,
+              date: expense.date,
+              comment: expense.comment,
+            },
+            amountOnly: true,
+          })
+          .then(
+            () => {
+              toast.success('Суму змінено — різницю враховано у виправленнях')
+              onOpenChange(false)
+            },
+            (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+          )
+      }
       const isOneTime = v.category_id === ONE_TIME
       if (isOneTime && !v.category_name.trim()) {
         form.setError('category_name', { message: 'Вкажіть назву разової категорії' })
@@ -216,7 +247,7 @@ export function ExpenseFormSheet({
     <FormSheet
       open={open}
       onOpenChange={onOpenChange}
-      title={expense ? 'Змінити витрату' : 'Нова витрата'}
+      title={locked ? 'Змінити суму витрати' : expense ? 'Змінити витрату' : 'Нова витрата'}
       footer={
         expense ? (
           <>
@@ -252,106 +283,148 @@ export function ExpenseFormSheet({
           void submit(false)
         }}
       >
-        <div className="grid gap-1.5">
-          <ChipGroup
-            label="Категорія"
-            options={categoryOptions}
-            value={categoryValue || null}
-            onChange={(id) => setValue('category_id', id, { shouldValidate: true })}
-            onAdd={adding ? undefined : () => setAdding(true)}
-            addLabel="Нова постійна"
-            extra={
-              <button
-                type="button"
-                aria-pressed={oneTime}
-                onClick={() => {
-                  setAdding(false)
-                  setValue('category_id', ONE_TIME, { shouldValidate: true })
-                }}
-                className={cn(
-                  'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-dashed px-3.5 text-sm font-medium transition-colors',
-                  oneTime
-                    ? 'border-solid border-foreground bg-foreground text-primary-foreground'
-                    : 'border-input text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <PenLine className="size-4" /> Разова назва
-              </button>
-            }
-          />
-          {adding && (
-            <div className="flex gap-2">
-              <Input
-                aria-label="Назва нової категорії"
-                placeholder="Назва категорії"
-                maxLength={60}
-                autoFocus
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    addCategory()
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                disabled={!newName.trim() || createCategory.isPending}
-                onClick={addCategory}
-              >
-                Додати
-              </Button>
-            </div>
-          )}
-          {oneTime && (
-            <FormField
-              label="Разова категорія"
-              htmlFor="expense-category-name"
-              error={errors.category_name?.message}
-              hint="Лише для цієї витрати — у налаштуваннях не з'явиться."
-            >
-              <Input
-                id="expense-category-name"
-                list="expense-category-name-suggestions"
-                autoComplete="off"
-                maxLength={60}
-                placeholder="напр. Обід бригади"
-                {...form.register('category_name')}
-                aria-invalid={Boolean(errors.category_name)}
-              />
-              <datalist id="expense-category-name-suggestions">
-                {(oneTimeNames.data ?? []).map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-            </FormField>
-          )}
-          {errors.category_id?.message && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.category_id.message}
+        {locked && expense && (
+          <>
+            <p className="flex gap-2 rounded-xl bg-info-soft p-3.5 text-[13px] text-info">
+              <Lock className="size-4 shrink-0" />
+              <span>
+                Об'єкт завершено: можна змінити лише суму. Різниця піде у «Виправлення завершених
+                об'єктів» поточного місяця; фінальний прибуток не зміниться.
+              </span>
             </p>
-          )}
-        </div>
+            <dl className="grid gap-1 rounded-xl border p-3.5 text-sm">
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt className="text-muted-foreground">Категорія</dt>
+                <dd className="break-words">
+                  {expenseCategoryLabel(expense, new Map(allCategories.map((c) => [c.id, c])))}
+                  {expense.title ? ` · ${expense.title}` : ''}
+                </dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt className="text-muted-foreground">Об'єкт</dt>
+                <dd className="break-words">{completedObject?.address}</dd>
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt className="text-muted-foreground">Дата</dt>
+                <dd>{formatDate(expense.date)}</dd>
+              </div>
+              {expense.comment && (
+                <div className="flex flex-wrap justify-between gap-x-3">
+                  <dt className="text-muted-foreground">Коментар</dt>
+                  <dd className="break-words">{expense.comment}</dd>
+                </div>
+              )}
+            </dl>
+          </>
+        )}
+        {!locked && (
+          <>
+            <div className="grid gap-1.5">
+              <ChipGroup
+                label="Категорія"
+                options={categoryOptions}
+                value={categoryValue || null}
+                onChange={(id) => setValue('category_id', id, { shouldValidate: true })}
+                onAdd={adding ? undefined : () => setAdding(true)}
+                addLabel="Нова постійна"
+                extra={
+                  <button
+                    type="button"
+                    aria-pressed={oneTime}
+                    onClick={() => {
+                      setAdding(false)
+                      setValue('category_id', ONE_TIME, { shouldValidate: true })
+                    }}
+                    className={cn(
+                      'inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-dashed px-3.5 text-sm font-medium transition-colors',
+                      oneTime
+                        ? 'border-solid border-foreground bg-foreground text-primary-foreground'
+                        : 'border-input text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    <PenLine className="size-4" /> Разова назва
+                  </button>
+                }
+              />
+              {adding && (
+                <div className="flex gap-2">
+                  <Input
+                    aria-label="Назва нової категорії"
+                    placeholder="Назва категорії"
+                    maxLength={60}
+                    autoFocus
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        addCategory()
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    disabled={!newName.trim() || createCategory.isPending}
+                    onClick={addCategory}
+                  >
+                    Додати
+                  </Button>
+                </div>
+              )}
+              {oneTime && (
+                <FormField
+                  label="Разова категорія"
+                  htmlFor="expense-category-name"
+                  error={errors.category_name?.message}
+                  hint="Лише для цієї витрати — у налаштуваннях не з'явиться."
+                >
+                  <Input
+                    id="expense-category-name"
+                    list="expense-category-name-suggestions"
+                    autoComplete="off"
+                    maxLength={60}
+                    placeholder="напр. Обід бригади"
+                    {...form.register('category_name')}
+                    aria-invalid={Boolean(errors.category_name)}
+                  />
+                  <datalist id="expense-category-name-suggestions">
+                    {(oneTimeNames.data ?? []).map((t) => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
+                </FormField>
+              )}
+              {errors.category_id?.message && (
+                <p role="alert" className="text-sm text-destructive">
+                  {errors.category_id.message}
+                </p>
+              )}
+            </div>
 
-        {showTitle && (
-          <FormField label="Що саме купили" htmlFor="expense-title" error={errors.title?.message}>
-            <Input
-              id="expense-title"
-              list="expense-title-suggestions"
-              autoComplete="off"
-              placeholder="напр. дюбелі 10×160"
-              {...form.register('title')}
-              aria-invalid={Boolean(errors.title)}
-            />
-            <datalist id="expense-title-suggestions">
-              {(titles.data ?? []).map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
-          </FormField>
+            {showTitle && (
+              <FormField
+                label="Що саме купили"
+                htmlFor="expense-title"
+                error={errors.title?.message}
+              >
+                <Input
+                  id="expense-title"
+                  list="expense-title-suggestions"
+                  autoComplete="off"
+                  placeholder="напр. дюбелі 10×160"
+                  {...form.register('title')}
+                  aria-invalid={Boolean(errors.title)}
+                />
+                <datalist id="expense-title-suggestions">
+                  {(titles.data ?? []).map((t) => (
+                    <option key={t} value={t} />
+                  ))}
+                </datalist>
+              </FormField>
+            )}
+          </>
         )}
 
         <div className="grid gap-1.5">
@@ -368,57 +441,75 @@ export function ExpenseFormSheet({
           )}
         </div>
 
-        <FormField label="Об'єкт" htmlFor="expense-object" error={errors.object_id?.message}>
-          <NativeSelect
-            id="expense-object"
-            {...form.register('object_id')}
-            aria-invalid={Boolean(errors.object_id)}
-          >
-            <option value="" disabled>
-              Виберіть об'єкт
-            </option>
-            <option value={GENERAL}>Без об'єкта — загальна витрата</option>
-            {choices.map((o) => (
-              <option key={o.id} value={o.id ?? ''}>
-                {o.address} · {o.client_name}
-              </option>
-            ))}
-          </NativeSelect>
-        </FormField>
-
-        <div className="grid grid-cols-2 gap-3">
-          <FormField label="Дата" htmlFor="expense-date" error={errors.date?.message}>
-            <Input
-              id="expense-date"
-              type="date"
-              min="2020-01-01"
-              max={todayKyiv()}
-              {...form.register('date')}
-            />
-          </FormField>
-          <FormField label="Коментар" htmlFor="expense-comment" error={errors.comment?.message}>
-            <Input id="expense-comment" placeholder="необов'язково" {...form.register('comment')} />
-          </FormField>
-        </div>
-
-        {summary && profitBefore !== null && profitAfter !== null && (
-          <ImpactNote
-            title="Прибуток об'єкта після збереження"
-            before={<Money value={profitBefore} size="sm" tone="auto" className="font-normal" />}
-            after={<Money value={profitAfter} size="sm" tone="auto" />}
-          >
-            <LayerBar price={priceK} materials={materials} expenses={expensesAfter} size="sm" />
-          </ImpactNote>
+        {locked && (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/70 p-3.5 text-[13px]">
+            <span>Виправлення поточного місяця</span>
+            <Money value={correction} size="sm" sign="always" tone="auto" />
+          </div>
         )}
-        {summary && priceK === null && (
-          <p className="text-[13px] text-muted-foreground">
-            Вартість робіт ще не вказана — прибуток порахується, коли її додати.
-          </p>
-        )}
-        {objectValue === GENERAL && (
-          <p className="text-[13px] text-muted-foreground">
-            Загальна витрата не змінює прибуток об'єктів — вона зменшує прибуток бізнесу за місяць.
-          </p>
+
+        {!locked && (
+          <>
+            <FormField label="Об'єкт" htmlFor="expense-object" error={errors.object_id?.message}>
+              <NativeSelect
+                id="expense-object"
+                {...form.register('object_id')}
+                aria-invalid={Boolean(errors.object_id)}
+              >
+                <option value="" disabled>
+                  Виберіть об'єкт
+                </option>
+                <option value={GENERAL}>Без об'єкта — загальна витрата</option>
+                {choices.map((o) => (
+                  <option key={o.id} value={o.id ?? ''}>
+                    {o.address} · {o.client_name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+
+            <div className="grid grid-cols-2 gap-3">
+              <FormField label="Дата" htmlFor="expense-date" error={errors.date?.message}>
+                <Input
+                  id="expense-date"
+                  type="date"
+                  min="2020-01-01"
+                  max={todayKyiv()}
+                  {...form.register('date')}
+                />
+              </FormField>
+              <FormField label="Коментар" htmlFor="expense-comment" error={errors.comment?.message}>
+                <Input
+                  id="expense-comment"
+                  placeholder="необов'язково"
+                  {...form.register('comment')}
+                />
+              </FormField>
+            </div>
+
+            {summary && profitBefore !== null && profitAfter !== null && (
+              <ImpactNote
+                title="Прибуток об'єкта після збереження"
+                before={
+                  <Money value={profitBefore} size="sm" tone="auto" className="font-normal" />
+                }
+                after={<Money value={profitAfter} size="sm" tone="auto" />}
+              >
+                <LayerBar price={priceK} materials={materials} expenses={expensesAfter} size="sm" />
+              </ImpactNote>
+            )}
+            {summary && priceK === null && (
+              <p className="text-[13px] text-muted-foreground">
+                Вартість робіт ще не вказана — прибуток порахується, коли її додати.
+              </p>
+            )}
+            {objectValue === GENERAL && (
+              <p className="text-[13px] text-muted-foreground">
+                Загальна витрата не змінює прибуток об'єктів — вона зменшує прибуток бізнесу за
+                місяць.
+              </p>
+            )}
+          </>
         )}
 
         {errors.root?.message && (

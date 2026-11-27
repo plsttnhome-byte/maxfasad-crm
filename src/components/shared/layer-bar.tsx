@@ -67,7 +67,7 @@ export function LayerLegend({ price, materials, expenses }: LayerInput) {
       <LegendRow swatch="bg-layer-materials" label="Матеріали зі складу" value={materials} />
       <LegendRow swatch="bg-layer-expenses" label="Інші витрати" value={expenses} />
       {r.profit !== null && (
-        <div className="flex items-center gap-2 font-semibold">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
           <span
             className={cn(
               'size-3 shrink-0 rounded-[3px]',

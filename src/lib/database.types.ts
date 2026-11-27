@@ -884,6 +884,7 @@ export type Database = {
         Returns: undefined
       }
       check_business_date: { Args: { d: string }; Returns: undefined }
+      complete_object: { Args: { p_object_id: string }; Returns: undefined }
       ensure_starter_data: { Args: never; Returns: boolean }
       kyiv_today: { Args: never; Returns: string }
       list_orphan_photo_files: { Args: never; Returns: string[] }
