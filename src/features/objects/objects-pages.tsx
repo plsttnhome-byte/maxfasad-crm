@@ -23,6 +23,7 @@ import { errorMessage } from '@/lib/errors'
 import { formatDate } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useClient } from '../clients/api'
+import { EstimateTab } from '../estimate/estimate-tab'
 import { ExpenseFormSheet } from '../expenses/expense-form'
 import { ObjectExpensesSection } from '../expenses/expenses-section'
 import { ObjectMaterialsSection } from '../stock/object-materials'
@@ -184,9 +185,6 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'payments', label: 'Оплати' },
   { value: 'photos', label: 'Фото' },
 ]
-const LATER: Partial<Record<Tab, { stage: number; text: string }>> = {
-  estimate: { stage: 7, text: 'Кошторис для клієнта, план витрат і порівняння план / факт.' },
-}
 
 export function ObjectPage() {
   const { id } = useParams()
@@ -422,17 +420,13 @@ export function ObjectPage() {
         </div>
       )}
 
+      {tab === 'estimate' && <EstimateTab o={o} clientName={c?.name ?? ''} />}
       {tab === 'materials' && (
         <ObjectMaterialsSection objectId={o.id} objectAddress={o.address} disabled={locked} />
       )}
       {tab === 'expenses' && <ObjectExpensesSection objectId={o.id} disabled={locked} />}
       {tab === 'payments' && <PaymentsSection objectId={o.id} disabled={archived} />}
       {tab === 'photos' && <PhotosSection objectId={o.id} />}
-      {LATER[tab] && (
-        <EmptyState title={`З'явиться на етапі ${LATER[tab]?.stage}`}>
-          {LATER[tab]?.text}
-        </EmptyState>
-      )}
 
       <ObjectFormSheet open={editing} onOpenChange={setEditing} object={o} />
       <PaymentFormSheet open={paying} onOpenChange={setPaying} objectId={o.id} />

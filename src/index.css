@@ -143,3 +143,20 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Друк кошторису: на екрані прихований, під час друку видно лише його (src/features/estimate). */
+.print-area {
+  display: none;
+}
+@media print {
+  body > *:not(.print-area) {
+    display: none !important;
+  }
+  .print-area {
+    display: block;
+    background: var(--background);
+  }
+  @page {
+    margin: 16mm;
+  }
+}

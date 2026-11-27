@@ -162,6 +162,86 @@ export type Database = {
         }
         Relationships: []
       }
+      estimate_lines: {
+        Row: {
+          amount: number
+          category_id: string | null
+          created_at: string
+          id: string
+          item_id: string | null
+          name: string
+          object_id: string
+          owner_id: string
+          price: number | null
+          qty: number | null
+          section: string
+          sort: number
+          unit: string
+          updated_at: string
+        }
+        Insert: {
+          amount?: number
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          item_id?: string | null
+          name?: string
+          object_id: string
+          owner_id?: string
+          price?: number | null
+          qty?: number | null
+          section: string
+          sort?: number
+          unit?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category_id?: string | null
+          created_at?: string
+          id?: string
+          item_id?: string | null
+          name?: string
+          object_id?: string
+          owner_id?: string
+          price?: number | null
+          qty?: number | null
+          section?: string
+          sort?: number
+          unit?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "estimate_lines_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "expense_categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estimate_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estimate_lines_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "objects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "estimate_lines_object_id_fkey"
+            columns: ["object_id"]
+            isOneToOne: false
+            referencedRelation: "v_object_summary"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expense_categories: {
         Row: {
           created_at: string
@@ -415,7 +495,8 @@ export type Database = {
           client_id: string
           completed_at: string | null
           created_at: string
-          estimate_agreed_at: string | null
+          estimate_approved_at: string | null
+          estimate_changed_at: string | null
           facade_area_m2: number | null
           final_expenses_cost: number | null
           final_materials_cost: number | null
@@ -436,7 +517,8 @@ export type Database = {
           client_id: string
           completed_at?: string | null
           created_at?: string
-          estimate_agreed_at?: string | null
+          estimate_approved_at?: string | null
+          estimate_changed_at?: string | null
           facade_area_m2?: number | null
           final_expenses_cost?: number | null
           final_materials_cost?: number | null
@@ -457,7 +539,8 @@ export type Database = {
           client_id?: string
           completed_at?: string | null
           created_at?: string
-          estimate_agreed_at?: string | null
+          estimate_approved_at?: string | null
+          estimate_changed_at?: string | null
           facade_area_m2?: number | null
           final_expenses_cost?: number | null
           final_materials_cost?: number | null
@@ -802,6 +885,21 @@ export type Database = {
       }
     }
     Views: {
+      v_object_plan_vs_fact: {
+        Row: {
+          category_id: string | null
+          fact_amount: number | null
+          fact_qty: number | null
+          item_id: string | null
+          key: string | null
+          kind: string | null
+          object_id: string | null
+          one_time_name: string | null
+          plan_amount: number | null
+          plan_qty: number | null
+        }
+        Relationships: []
+      }
       v_object_summary: {
         Row: {
           address: string | null
