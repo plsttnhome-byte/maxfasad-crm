@@ -31,7 +31,6 @@ const SALE_SELECT =
 
 export const saleKeys = {
   all: ['sales'] as const,
-  list: ['sales', 'list'] as const,
   one: (id: string) => ['sales', 'one', id] as const,
   byClient: (clientId: string) => ['sales', 'client', clientId] as const,
   history: (id: string) => ['sales', 'history', id] as const,
@@ -41,22 +40,6 @@ export const saleKeys = {
 /** Рядки продажу в порядку запису (`seq`) — так само, як у розподілі в базі. */
 function sortLines(sale: Sale): Sale {
   return { ...sale, lines: [...sale.lines].sort((a, b) => a.seq - b.seq) }
-}
-
-/** Усі продажі (скасовані теж), новіші першими. */
-export function useSales() {
-  return useQuery({
-    queryKey: saleKeys.list,
-    queryFn: async (): Promise<Sale[]> => {
-      const { data, error } = await db()
-        .from('sales')
-        .select(SALE_SELECT)
-        .order('date', { ascending: false })
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return (data as unknown as Sale[]).map(sortLines)
-    },
-  })
 }
 
 export function useSale(id: string | null | undefined) {

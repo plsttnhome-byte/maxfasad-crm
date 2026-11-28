@@ -102,7 +102,7 @@ export function PaymentsSection({ objectId, disabled }: { objectId: string; disa
 }
 
 /** Картка оплати: суми, історія змін, «Змінити», «Скасувати». */
-function PaymentSheet({
+export function PaymentSheet({
   payment,
   label,
   onClose,

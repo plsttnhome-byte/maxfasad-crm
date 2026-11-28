@@ -942,6 +942,39 @@ export type Database = {
           },
         ]
       }
+      v_operations: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          category_id: string | null
+          category_key: string | null
+          category_name: string | null
+          comment: string | null
+          date: string | null
+          happened_at: string | null
+          id: string | null
+          item_id: string | null
+          item_name: string | null
+          kind: string | null
+          money_in: number | null
+          money_out: number | null
+          new_value: number | null
+          object_address: string | null
+          object_id: string | null
+          old_value: number | null
+          party_name: string | null
+          profit: number | null
+          qty: number | null
+          revenue: number | null
+          source_id: string | null
+          source_table: string | null
+          stock_in: number | null
+          stock_out_objects: number | null
+          stock_out_sales: number | null
+          title: string | null
+        }
+        Relationships: []
+      }
       v_stock_history: {
         Row: {
           amount: number | null

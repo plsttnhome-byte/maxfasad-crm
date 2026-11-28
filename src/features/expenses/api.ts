@@ -19,7 +19,6 @@ export type ExpenseInput = {
 
 export const expenseKeys = {
   byObject: (objectId: string) => ['expenses', 'object', objectId] as const,
-  general: ['expenses', 'general'] as const,
   titles: (categoryId: string) => ['expenses', 'titles', categoryId] as const,
   oneTimeNames: ['expenses', 'one-time-names'] as const,
   history: (id: string) => ['expenses', 'history', id] as const,
@@ -35,23 +34,6 @@ export function useObjectExpenses(objectId: string | undefined) {
         .from('expenses')
         .select('*')
         .eq('object_id', objectId ?? '')
-        .order('date', { ascending: false })
-        .order('created_at', { ascending: false })
-      if (error) throw error
-      return data
-    },
-  })
-}
-
-/** Загальні витрати бізнесу (без об'єкта). */
-export function useGeneralExpenses() {
-  return useQuery({
-    queryKey: expenseKeys.general,
-    queryFn: async (): Promise<Expense[]> => {
-      const { data, error } = await db()
-        .from('expenses')
-        .select('*')
-        .is('object_id', null)
         .order('date', { ascending: false })
         .order('created_at', { ascending: false })
       if (error) throw error

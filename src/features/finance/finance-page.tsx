@@ -1,25 +1,40 @@
-import { Wallet } from 'lucide-react'
+import { useSearchParams } from 'react-router'
+import { Segmented } from '@/components/shared/fields'
 import { PageHeader } from '@/components/shared/page'
-import { GeneralExpensesSection } from '../expenses/expenses-section'
-import { SalesSection } from '../sales/sales-section'
+import { OperationsTab } from './operations-tab'
+import { OverviewTab } from './overview-tab'
+import { usePeriod } from './period'
+import { PeriodPicker } from './period-picker'
 
-/**
- * Фінанси до етапу 8: тимчасові блоки «Продажі» і «Загальні витрати», щоб їх можна було
- * переглянути, змінити й скасувати. На етапі 8 їх замінять «Огляд» і «Операції».
- */
+type Tab = 'overview' | 'operations'
+
+/** Фінанси: один період для обох вкладок — «Огляд» (гроші, склад, прибуток) і «Операції». */
 export function FinancePage() {
+  const [params, setParams] = useSearchParams()
+  const [period, setPeriod] = usePeriod()
+  const tab: Tab = params.get('tab') === 'operations' ? 'operations' : 'overview'
+
+  const setTab = (t: Tab) => {
+    const next = new URLSearchParams(params)
+    if (t === 'overview') next.delete('tab')
+    else next.set('tab', t)
+    setParams(next, { replace: true })
+  }
+
   return (
     <div className="grid gap-4">
-      <PageHeader
-        title="Фінанси"
-        description="Огляд (гроші, склад, прибуток) і єдиний список операцій з'являться на етапі 8."
+      <PageHeader title="Фінанси" />
+      <Segmented
+        label="Розділи фінансів"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'overview', label: 'Огляд' },
+          { value: 'operations', label: 'Операції' },
+        ]}
       />
-      <SalesSection />
-      <GeneralExpensesSection />
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Wallet className="size-4" /> Витрати об'єктів — у картці кожного об'єкта, вкладка
-        «Витрати».
-      </p>
+      <PeriodPicker key={`${period.from}:${period.to}`} period={period} onChange={setPeriod} />
+      {tab === 'overview' ? <OverviewTab period={period} /> : <OperationsTab period={period} />}
     </div>
   )
 }

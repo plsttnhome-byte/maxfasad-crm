@@ -3,12 +3,12 @@ import { useState } from 'react'
 import { StatusPill } from '@/components/shared/blocks'
 import { SearchField } from '@/components/shared/fields'
 import { Money } from '@/components/shared/money'
-import { EmptyState, ErrorState, ListSkeleton } from '@/components/shared/page'
+import { ErrorState, ListSkeleton } from '@/components/shared/page'
 import { type Column, ResponsiveTable } from '@/components/shared/responsive-table'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errors'
 import { formatDate, formatQty } from '@/lib/format'
-import { type Sale, saleBuyer, saleItemsSummary, saleTotals, useClientSales, useSales } from './api'
+import { type Sale, saleBuyer, saleItemsSummary, saleTotals, useClientSales } from './api'
 import { SaleFormSheet } from './sale-form'
 import { SaleSheet } from './sale-sheet'
 
@@ -165,30 +165,6 @@ function SalesList({
       )}
       <SaleSheet saleId={opened} onClose={() => setOpened(null)} />
     </div>
-  )
-}
-
-/** Тимчасовий блок «Продажі» у Фінансах (до «Операцій» етапу 8). */
-export function SalesSection() {
-  const sales = useSales()
-  const [adding, setAdding] = useState(false)
-  return (
-    <section className="grid gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-display text-lg font-semibold">Продажі</h2>
-        <Button variant="ghost" size="sm" onClick={() => setAdding(true)}>
-          <Plus /> Продаж
-        </Button>
-      </div>
-      {sales.isSuccess && (sales.data?.length ?? 0) === 0 ? (
-        <EmptyState icon={ShoppingCart} title="Продажів ще немає">
-          Продаж товарів зі складу — лише оплачений. «Фактично отримано» можна зменшити (знижка).
-        </EmptyState>
-      ) : (
-        <SalesList query={sales} empty="Продажів ще немає." />
-      )}
-      <SaleFormSheet open={adding} onOpenChange={setAdding} />
-    </section>
   )
 }
 

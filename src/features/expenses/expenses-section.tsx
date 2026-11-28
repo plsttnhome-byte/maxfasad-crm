@@ -28,10 +28,9 @@ import {
   groupByCategory,
   useCancelExpense,
   useExpenseHistory,
-  useGeneralExpenses,
   useObjectExpenses,
 } from './api'
-import { ExpenseFormSheet, GENERAL_EXPENSE } from './expense-form'
+import { ExpenseFormSheet } from './expense-form'
 
 const sumK = (list: readonly Expense[]) =>
   list.filter((e) => !e.cancelled_at).reduce((s, e) => s + toKopecks(e.amount), 0)
@@ -95,23 +94,6 @@ export function ObjectExpensesSection({
       />
       <ExpenseFormSheet open={adding} onOpenChange={setAdding} objectId={objectId} />
     </div>
-  )
-}
-
-/** Загальні витрати бізнесу (без об'єкта). */
-export function GeneralExpensesSection() {
-  const expenses = useGeneralExpenses()
-  const [adding, setAdding] = useState(false)
-  return (
-    <>
-      <ExpensesByCategory
-        query={expenses}
-        title="Загальні витрати"
-        empty="Загальних витрат ще немає. Це витрати без об'єкта: реклама, оренда складу, сайт тощо."
-        onAdd={() => setAdding(true)}
-      />
-      <ExpenseFormSheet open={adding} onOpenChange={setAdding} objectId={GENERAL_EXPENSE} />
-    </>
   )
 }
 
@@ -233,7 +215,7 @@ const EXPENSE_FIELDS: Record<string, string> = {
 }
 
 /** Картка витрати: сума, історія змін, «Змінити», «Скасувати». */
-function ExpenseSheet({
+export function ExpenseSheet({
   expense,
   categories,
   onClose,
