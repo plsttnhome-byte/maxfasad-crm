@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Tables } from '@/lib/database.types'
+import { fetchAllPages } from '@/lib/paging'
 import { db } from '@/lib/supabase'
 import { dictKey } from '../settings/api'
 
@@ -55,20 +56,27 @@ export function useItems() {
   })
 }
 
-/** Рух складу: закупівлі й використання, скасовані теж; новіші першими. */
+/**
+ * Рух складу: закупівлі, використання й продажі, скасовані теж; новіші першими.
+ * Усі записи — посторінково (база віддає не більше 1 000 рядків за раз).
+ */
 export function useStockHistory(itemId?: string) {
   return useQuery({
     queryKey: stockKeys.history(itemId),
-    queryFn: async (): Promise<StockRow[]> => {
-      let q = db().from('v_stock_history').select('*')
-      if (itemId) q = q.eq('item_id', itemId)
-      const { data, error } = await q
-        .order('date', { ascending: false })
-        .order('seq', { ascending: false })
-        .limit(500)
-      if (error) throw error
-      return data
-    },
+    queryFn: (): Promise<StockRow[]> =>
+      fetchAllPages(
+        (a, b) => {
+          let q = db().from('v_stock_history').select('*', { count: 'exact' })
+          if (itemId) q = q.eq('item_id', itemId)
+          return q
+            .order('date', { ascending: false })
+            .order('seq', { ascending: false })
+            .order('kind', { ascending: true })
+            .order('id', { ascending: true })
+            .range(a, b)
+        },
+        (r) => `${r.kind}:${r.id}`,
+      ),
   })
 }
 

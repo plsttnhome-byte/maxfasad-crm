@@ -137,12 +137,14 @@ function table(name: string) {
     is: () => chain,
     in: () => chain,
     gt: () => chain,
+    range: () => chain,
     limit: () => chain,
     update: (v: unknown) => {
       update(name, v)
       return { ...chain, then: (r: (x: unknown) => void) => r({ error: null }) }
     },
-    then: (resolve: (x: unknown) => void) => resolve({ data: DATA[name] ?? [], error: null }),
+    then: (resolve: (x: unknown) => void) =>
+      resolve({ data: DATA[name] ?? [], error: null, count: (DATA[name] ?? []).length }),
   }
   return chain
 }

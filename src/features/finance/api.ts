@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { type Op, toOp } from '@/lib/calc/finance'
 import { toKopecks } from '@/lib/money'
+import { fetchAllPages } from '@/lib/paging'
 import { db } from '@/lib/supabase'
 import type { Expense } from '../expenses/api'
 import type { Payment } from '../payments/api'
@@ -18,20 +19,33 @@ export const financeKeys = {
   record: (kind: string, id: string) => ['finance', 'record', kind, id] as const,
 }
 
-/** Рядки v_operations з діловою датою в межах [from, to] (скасовані теж). */
+/** Ключ рядка v_operations: id унікальний у межах типу. */
+export const operationKey = (r: { kind: string | null; id: string | null }) => `${r.kind}:${r.id}`
+
+/**
+ * Рядки v_operations з діловою датою в межах [from, to] (скасовані теж) — УСІ, посторінково:
+ * база віддає не більше 1 000 рядків за раз. Порядок — за унікальним ключем
+ * (дата, момент запису, тип, id), щоб сторінки не перекривались.
+ */
 export function useOperations(from: string, to: string) {
   return useQuery({
     queryKey: financeKeys.ops(from, to),
     queryFn: async (): Promise<Op[]> => {
-      const { data, error } = await db()
-        .from('v_operations')
-        .select('*')
-        .gte('date', from)
-        .lte('date', to)
-        .order('date', { ascending: false })
-        .order('happened_at', { ascending: false })
-      if (error) throw error
-      return data.map(toOp)
+      const rows = await fetchAllPages(
+        (a, b) =>
+          db()
+            .from('v_operations')
+            .select('*', { count: 'exact' })
+            .gte('date', from)
+            .lte('date', to)
+            .order('date', { ascending: false })
+            .order('happened_at', { ascending: false })
+            .order('kind', { ascending: true })
+            .order('id', { ascending: true })
+            .range(a, b),
+        operationKey,
+      )
+      return rows.map(toOp)
     },
   })
 }

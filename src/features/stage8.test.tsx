@@ -176,10 +176,25 @@ const DATA: Record<string, unknown> = {
 
 function table(name: string) {
   const chain: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'eq', 'gte', 'lte', 'in', 'is', 'not', 'limit', 'single']) {
+  for (const m of [
+    'select',
+    'order',
+    'eq',
+    'gte',
+    'lte',
+    'in',
+    'is',
+    'not',
+    'limit',
+    'single',
+    'range',
+  ]) {
     chain[m] = () => chain
   }
-  chain.then = (resolve: (x: unknown) => void) => resolve({ data: DATA[name] ?? [], error: null })
+  chain.then = (resolve: (x: unknown) => void) => {
+    const data = DATA[name] ?? []
+    resolve({ data, error: null, count: Array.isArray(data) ? data.length : null })
+  }
   return chain
 }
 
