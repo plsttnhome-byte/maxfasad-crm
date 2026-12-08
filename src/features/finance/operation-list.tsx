@@ -56,6 +56,7 @@ export function OpRow({
     <button
       type="button"
       onClick={onOpen}
+      data-focus={`${o.kind}:${o.id}`}
       className="flex min-h-14 w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/60"
     >
       <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
@@ -100,23 +101,27 @@ export function OperationList({
   measure,
   empty,
   isPending,
+  onOpenObject,
 }: {
   rows: readonly Op[]
   measure?: Measure
   empty: string
   isPending?: boolean
+  /** Перехід у картку об'єкта, що сам запам'ятовує місце у «Фінансах»; без нього — звичайний. */
+  onOpenObject?: (o: Op) => void
 }) {
   const [opened, setOpened] = useState<Op | null>(null)
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
   const units = useUnitLookup()
   // Завершення й виправлення — не операції, а їхні наслідки: ведуть у картку об'єкта
-  const open = (o: Op) =>
-    o.kind === 'completion' || o.kind === 'correction'
-      ? void navigate(`/objects/${o.objectId ?? ''}`, {
-          state: backState('Фінанси', pathname + search),
-        })
-      : setOpened(o)
+  const open = (o: Op) => {
+    if (o.kind !== 'completion' && o.kind !== 'correction') return setOpened(o)
+    if (onOpenObject) return onOpenObject(o)
+    void navigate(`/objects/${o.objectId ?? ''}`, {
+      state: backState('Фінанси', pathname + search),
+    })
+  }
   if (isPending) {
     return (
       <div className="p-4">

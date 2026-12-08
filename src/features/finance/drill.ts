@@ -32,6 +32,8 @@ export type Drill = {
   by?: GroupBy
   /** Сума зі знаком і кольором (прибуток, його зменшення). */
   signed?: boolean
+  /** Не показувати частку групи у % (див. `noShares` в opts). */
+  noShares?: boolean
   total: number
   /** Групи, якщо деталізація має проміжний рівень; інакше — одразу `rows`. */
   groups: DrillGroup[] | null
@@ -84,7 +86,14 @@ export function makeDrill(
   ops: readonly Op[],
   period: Period,
   filter: DetailFilter,
-  opts: { title: string; hint?: string; signed?: boolean; by?: GroupBy | GroupBy[] },
+  opts: {
+    title: string
+    hint?: string
+    signed?: boolean
+    by?: GroupBy | GroupBy[]
+    /** Без часток груп у % (суми з різними знаками — частки від малого підсумку незрозумілі). */
+    noShares?: boolean
+  },
 ): Drill {
   const { rows, total } = detailRows(ops, period, filter)
   const order = opts.by === undefined ? [] : Array.isArray(opts.by) ? opts.by : [opts.by]
@@ -102,6 +111,7 @@ export function makeDrill(
     title: opts.title,
     hint: opts.hint,
     signed: opts.signed,
+    noShares: opts.noShares,
     by,
     measure: filter.measure,
     total,

@@ -9,13 +9,13 @@ import {
   ShoppingCart,
   Truck,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { DetailSheet } from '@/components/shared/detail-sheet'
 import { Money, RoundingNote } from '@/components/shared/money'
 import { ListSkeleton } from '@/components/shared/page'
 import { PagedRows } from '@/components/shared/paged-history'
-import { type TopObject } from '@/lib/calc/finance'
+import { type Op, type TopObject } from '@/lib/calc/finance'
 import { formatPercent } from '@/lib/calc/layers'
 import { backState } from '@/lib/back'
 import { formatCount, formatMoney } from '@/lib/format'
@@ -24,8 +24,15 @@ import { useCompletedCosts } from './api'
 import { IconChip } from './cards'
 import type { Drill, DrillGroup } from './drill'
 import { OperationList } from './operation-list'
+import { scrollToFocus } from './return-state'
 
 const RECORDS = { one: 'запис', few: 'записи', many: 'записів' }
+
+/** Після повернення з картки об'єкта — один раз прокрутити до рядка, на якому натиснули. */
+function ScrollToFocus({ focus }: { focus: string }) {
+  useEffect(() => scrollToFocus(focus), [focus])
+  return null
+}
 
 /** Значок групи: об'єкт, товар, категорія або вид операції. */
 function groupIcon(drill: Drill, g: DrillGroup): LucideIcon {
@@ -42,9 +49,21 @@ function groupIcon(drill: Drill, g: DrillGroup): LucideIcon {
  * Деталізація суми звіту: загальна сума → групи (об'єкти, товари, категорії) → операції
  * порціями по 10. Угорі видно, де ви: «Витрачено › Закупівлі матеріалів» і кнопка назад.
  */
-export function DrillSheet({ drill, onClose }: { drill: Drill | null; onClose: () => void }) {
-  const [groupKey, setGroupKey] = useState<string | null>(null)
-  const [forTitle, setForTitle] = useState<string | null>(null)
+export function DrillSheet({
+  drill,
+  onClose,
+  restore,
+  onOpenObject,
+}: {
+  drill: Drill | null
+  onClose: () => void
+  /** Повернення з картки об'єкта: та сама група, рядки до натиснутого, прокрутка до нього. */
+  restore?: { groupKey: string | null; count: number; focus: string } | null
+  /** Перехід у картку об'єкта (завершення / виправлення): група, номер рядка, скільки показано. */
+  onOpenObject?: (o: Op, groupKey: string | null, index: number, shown: number) => void
+}) {
+  const [groupKey, setGroupKey] = useState<string | null>(() => restore?.groupKey ?? null)
+  const [forTitle, setForTitle] = useState<string | null>(() => drill?.title ?? null)
   // нова деталізація — знову з рівня груп
   if ((drill?.title ?? null) !== forTitle) {
     setForTitle(drill?.title ?? null)
@@ -110,6 +129,7 @@ export function DrillSheet({ drill, onClose }: { drill: Drill | null; onClose: (
                       <span className="block text-[13px] text-muted-foreground">
                         {formatCount(g.rows.length, RECORDS)}
                         {drill.total !== 0 &&
+                          !drill.noShares &&
                           ` · ${formatPercent(Math.round((g.total / drill.total) * 1000) / 10)}`}
                       </span>
                     </span>
@@ -128,9 +148,23 @@ export function DrillSheet({ drill, onClose }: { drill: Drill | null; onClose: (
             rows={rows}
             resetKey={`${drill.title}:${group?.key ?? ''}`}
             inset
+            initialCount={restore?.count}
             empty={<p className="px-5 py-4 text-sm text-muted-foreground">Операцій немає.</p>}
           >
-            {(list) => <OperationList rows={list} measure={drill.measure} empty="" />}
+            {(list) => (
+              <>
+                {restore && <ScrollToFocus focus={restore.focus} />}
+                <OperationList
+                  rows={list}
+                  measure={drill.measure}
+                  empty=""
+                  onOpenObject={
+                    onOpenObject &&
+                    ((o) => onOpenObject(o, group?.key ?? null, rows.indexOf(o), list.length))
+                  }
+                />
+              </>
+            )}
           </PagedRows>
         ))}
     </DetailSheet>
@@ -146,11 +180,17 @@ export function WorksSheet({
   total,
   open,
   onClose,
+  restore,
+  onOpenObject,
 }: {
   objects: TopObject[]
   total: number
   open: boolean
   onClose: () => void
+  /** Повернення з картки об'єкта: рядки до натиснутого й прокрутка до нього. */
+  restore?: { count: number; focus: string } | null
+  /** Перехід у картку об'єкта зі збереженням місця (номер рядка від 0, скільки показано). */
+  onOpenObject?: (o: TopObject, index: number, shown: number) => void
 }) {
   const costs = useCompletedCosts(
     objects.map((o) => o.objectId),
@@ -183,9 +223,10 @@ export function WorksSheet({
           <ListSkeleton rows={3} />
         </div>
       ) : (
-        <PagedRows rows={objects} resetKey="works" inset>
+        <PagedRows rows={objects} resetKey="works" inset initialCount={restore?.count}>
           {(list) => (
             <ul className="divide-y">
+              {restore && <ScrollToFocus focus={restore.focus} />}
               {list.map((o) => {
                 const c = costs.data?.get(o.objectId)
                 const loss = o.profit < 0
@@ -194,6 +235,15 @@ export function WorksSheet({
                     <Link
                       to={`/objects/${o.objectId}`}
                       state={backState('Фінанси', pathname + search)}
+                      data-focus={o.objectId}
+                      onClick={(e) => {
+                        // Ctrl/Cmd-клік чи середня кнопка — нова вкладка, як звичайне посилання
+                        if (!onOpenObject || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)
+                          return
+                        if (e.button !== 0) return
+                        e.preventDefault()
+                        onOpenObject(o, objects.indexOf(o), list.length)
+                      }}
                       className={cn(
                         'block border-l-4 px-5 py-3 hover:bg-muted/60',
                         loss ? 'border-l-negative bg-negative-soft/40' : 'border-l-transparent',

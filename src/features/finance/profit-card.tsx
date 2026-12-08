@@ -17,7 +17,14 @@ import { categoryList, periodWords } from './period'
 
 export type OpenDrill = (
   filter: DetailFilter,
-  opts: { title: string; hint?: string; signed?: boolean; by?: GroupBy | GroupBy[] },
+  opts: {
+    title: string
+    hint?: string
+    signed?: boolean
+    by?: GroupBy | GroupBy[]
+    /** Без часток груп у % (суми з різними знаками — частки від малого підсумку незрозумілі). */
+    noShares?: boolean
+  },
 ) => void
 
 const OBJECTS = { one: "об'єкт", few: "об'єкти", many: "об'єктів" }
@@ -133,6 +140,7 @@ export function ProfitCard({
                   hint: 'Зміни сум після завершення — у місяці, коли їх зробили.',
                   signed: true,
                   by: 'object',
+                  noShares: true,
                 },
               )
             }

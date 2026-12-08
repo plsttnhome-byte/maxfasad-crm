@@ -1,5 +1,6 @@
 import { Download, Info } from 'lucide-react'
 import { useState } from 'react'
+import { useLocation } from 'react-router'
 import { ErrorState, ListSkeleton } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import {
@@ -14,12 +15,20 @@ import { errorMessage } from '@/lib/errors'
 import { todayKyiv } from '@/lib/format'
 import { useCompletedCosts, useOperations, useStockNow } from './api'
 import { downloadCsv, HISTORY_NOTE, reportCsv } from './csv'
-import { type Drill, makeDrill } from './drill'
+import { makeDrill } from './drill'
 import { DrillSheet, WorksSheet } from './drill-sheet'
 import { DynamicsCard } from './dynamics-card'
 import { MoneyCard } from './money-card'
 import { chartMonths } from './period'
 import { type OpenDrill, ProfitCard } from './profit-card'
+import {
+  type DrillSpec,
+  type FinanceReturn,
+  portionFor,
+  readFinanceReturn,
+  useForgetFinanceReturn,
+  useOpenObjectFromFinance,
+} from './return-state'
 import { StockCard } from './stock-card'
 
 /**
@@ -39,8 +48,17 @@ export function OverviewTab({
   const from = [period.from, monthPeriod(months[0]!).from].sort()[0]!
   const ops = useOperations(from, today)
   const stock = useStockNow()
-  const [drill, setDrill] = useState<Drill | null>(null)
-  const [works, setWorks] = useState(false)
+  // повернення з картки об'єкта: те саме вікно, група й рядки, що були відкриті (З-2)
+  const location = useLocation()
+  const [restore, setRestore] = useState<FinanceReturn | null>(() =>
+    readFinanceReturn(location.state),
+  )
+  const [spec, setSpec] = useState<DrillSpec | null>(() =>
+    restore?.kind === 'drill' ? { filter: restore.filter, opts: restore.opts } : null,
+  )
+  const [works, setWorks] = useState(() => restore?.kind === 'works')
+  const openObject = useOpenObjectFromFinance()
+  const forgetReturn = useForgetFinanceReturn()
   // розклад закінчених об'єктів — для CSV (той самий запит, що й у картці «Прибуток»)
   const completedIds = ops.data
     ? topObjects(ops.data, period, Number.MAX_SAFE_INTEGER).map((o) => o.objectId)
@@ -56,7 +74,11 @@ export function OverviewTab({
   const completed = topObjects(all, period, Number.MAX_SAFE_INTEGER)
   const spend = spendGroups(all, period).groups
   const general = spend.find((g) => g.key === 'generalExpenses')
-  const openDrill: OpenDrill = (filter, opts) => setDrill(makeDrill(all, period, filter, opts))
+  const openDrill: OpenDrill = (filter, opts) => {
+    setRestore(null)
+    setSpec({ filter, opts })
+  }
+  const drill = spec ? makeDrill(all, period, spec.filter, spec.opts) : null
 
   return (
     <div className="grid gap-4 lg:grid-cols-12">
@@ -69,7 +91,10 @@ export function OverviewTab({
           period={period}
           completed={completed}
           generalCategories={general?.categories.map((c) => c.name) ?? []}
-          onWorks={() => setWorks(true)}
+          onWorks={() => {
+            setRestore(null)
+            setWorks(true)
+          }}
           openDrill={openDrill}
         />
       </div>
@@ -108,12 +133,42 @@ export function OverviewTab({
         </Button>
       </div>
 
-      <DrillSheet drill={drill} onClose={() => setDrill(null)} />
+      <DrillSheet
+        drill={drill}
+        restore={restore?.kind === 'drill' ? restore : null}
+        onClose={() => {
+          setRestore(null)
+          setSpec(null)
+          forgetReturn()
+        }}
+        onOpenObject={(o, groupKey, index, shown) =>
+          spec &&
+          void openObject(o.objectId ?? '', {
+            kind: 'drill',
+            ...spec,
+            groupKey,
+            count: Math.max(portionFor(index), portionFor(shown - 1)),
+            focus: `${o.kind}:${o.id}`,
+          })
+        }
+      />
       <WorksSheet
         objects={completed}
         total={cur.profit.works}
         open={works}
-        onClose={() => setWorks(false)}
+        restore={restore?.kind === 'works' ? restore : null}
+        onClose={() => {
+          setRestore(null)
+          setWorks(false)
+          forgetReturn()
+        }}
+        onOpenObject={(o, index, shown) =>
+          void openObject(o.objectId, {
+            kind: 'works',
+            count: Math.max(portionFor(index), portionFor(shown - 1)),
+            focus: o.objectId,
+          })
+        }
       />
     </div>
   )

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PageHeader } from '@/components/shared/page'
@@ -325,6 +325,10 @@ describe('Фінанси → Огляд (сценарій Н, листопад)'
     fireEvent.click(within(money_).getAllByRole('button', { name: /Надійшло/ })[0]!)
     const panel = await screen.findByRole('dialog')
     expect(within(panel).getByText('Разом · 2 групи')).toBeInTheDocument()
+    // частки груп у % тут лишаються (прибрано лише у «Виправленнях», З-3)
+    expect(within(panel).getByRole('button', { name: /Оплати за об'єкти/ })).toHaveTextContent(
+      /1 запис · \d+,\d\s%/,
+    )
     fireEvent.click(within(panel).getByRole('button', { name: /Оплати за об'єкти/ }))
     expect(await within(panel).findByText('Разом · 1 запис')).toBeInTheDocument()
     expect(within(panel).getAllByText(money('30 000')).length).toBeGreaterThanOrEqual(1)
@@ -372,9 +376,31 @@ describe('Фінанси → Огляд (сценарій Н, листопад)'
     // Ctrl-клік — не перехоплюється (браузер відкриває адресу в новій вкладці)
     expect(fireEvent.click(back, { ctrlKey: true })).toBe(true)
     expect(screen.getByRole('heading', { name: "Об'єкт" })).toBeInTheDocument()
-    // звичайне натискання — назад у «Фінанси» за жовтень
+    // звичайне натискання — назад у «Фінанси» за жовтень, і список «Закінчені об'єкти» знову
+    // відкритий (З-2 а), з тим самим об'єктом
     fireEvent.click(back)
-    expect(await screen.findByRole('button', { name: /Період: Жовтень 2026/ })).toBeInTheDocument()
+    const again = await screen.findByRole('dialog', { name: "Закінчені об'єкти" })
+    expect(await within(again).findByRole('link', { name: /вул\. Сонячна 5/ })).toBeInTheDocument()
+    // закрили список — під ним «Фінанси» за жовтень
+    fireEvent.keyDown(again, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Період: Жовтень 2026/ })).toBeInTheDocument()
+  })
+
+  it("З-2 а: з деталізації «Виправлення» в об'єкт і назад — та сама деталізація відкрита", async () => {
+    wrap('/finance?m=2026-11')
+    const profit = await screen.findByRole('region', { name: 'Прибуток бізнесу' })
+    fireEvent.click(within(profit).getByRole('button', { name: /Виправлення завершених/ }))
+    const panel = await screen.findByRole('dialog', { name: /Виправлення завершених/ })
+    const rows = within(panel)
+      .getAllByRole('button')
+      .filter((b) => b.hasAttribute('data-focus'))
+    expect(rows.length).toBeGreaterThan(0)
+    fireEvent.click(rows[0]!)
+    fireEvent.click(await screen.findByRole('link', { name: 'Фінанси' }))
+    expect(
+      await screen.findByRole('dialog', { name: /Виправлення завершених/ }),
+    ).toBeInTheDocument()
   })
 
   it('звіт у CSV: BOM, «;», підсумки, списання, без «Різниці»', async () => {

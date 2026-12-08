@@ -13,8 +13,9 @@ const STEP = 10
  * батьківський компонент до ВСІЄЇ історії ще до цього; тут лише ділиться показ на порції.
  * `resetKey` — опис фільтрів: коли він змінюється, показ починається знову з перших 10.
  */
-function usePortion(resetKey: string): [number, () => void, () => void] {
-  const [state, setState] = useState({ key: resetKey, count: STEP })
+function usePortion(resetKey: string, initialCount = STEP): [number, () => void, () => void] {
+  // initialCount — лише для першого показу (повернення до того самого місця списку)
+  const [state, setState] = useState(() => ({ key: resetKey, count: Math.max(STEP, initialCount) }))
   // фільтри змінились — запам'ятати новий ключ одразу (інакше повернення до попереднього пошуку
   // повернуло б і стару кількість показаних)
   if (state.key !== resetKey) setState({ key: resetKey, count: STEP })
@@ -82,14 +83,17 @@ export function PagedRows<T>({
   children,
   empty,
   inset = false,
+  initialCount,
 }: {
   rows: readonly T[]
   resetKey: string
   children: (rows: readonly T[]) => ReactNode
   empty?: ReactNode
   inset?: boolean
+  /** Скільки рядків показати одразу (кратне 10), напр. при поверненні до відкритого списку. */
+  initialCount?: number
 }) {
-  const [count, more, less] = usePortion(resetKey)
+  const [count, more, less] = usePortion(resetKey, initialCount)
   if (rows.length === 0) return <>{empty}</>
   const shown = rows.slice(0, count)
   return (
