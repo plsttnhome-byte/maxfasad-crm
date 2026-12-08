@@ -248,6 +248,7 @@ export function EstimateLineSheet({
   const { errors, isSubmitting } = form.formState
   return (
     <FormSheet
+      error={errors.root?.message}
       open={open}
       onOpenChange={onOpenChange}
       title={line ? TITLES[section].edit : TITLES[section].add}
@@ -474,12 +475,6 @@ export function EstimateLineSheet({
               <ArrowDown /> Нижче
             </Button>
           </div>
-        )}
-
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.message}
-          </p>
         )}
       </form>
     </FormSheet>

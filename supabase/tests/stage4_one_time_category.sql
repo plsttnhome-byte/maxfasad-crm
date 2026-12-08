@@ -111,6 +111,7 @@ begin
     update public.expenses set category_id = hidden_cat, category_name = '' where id = e;
     raise exception 'FAIL switch to hidden category';
   exception when foreign_key_violation then null; end;
+  update public.expense_categories set requires_title = true where id = tools;
   begin
     update public.expenses set category_id = tools, category_name = '' where id = e;
     raise exception 'FAIL requires_title skipped on switch';

@@ -1,6 +1,7 @@
 import {
   ArrowRightLeft,
   BadgeCheck,
+  ClipboardCheck,
   HandCoins,
   PackageMinus,
   Receipt,
@@ -9,12 +10,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { StatusPill } from '@/components/shared/blocks'
-import { DetailSheet } from '@/components/shared/detail-sheet'
 import { Money } from '@/components/shared/money'
 import { ListSkeleton } from '@/components/shared/page'
 import type { Measure, Op, OpKind } from '@/lib/calc/finance'
+import { backState } from '@/lib/back'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { ExpenseSheet } from '../expenses/expenses-section'
@@ -33,6 +34,7 @@ const ICON: Record<OpKind, LucideIcon> = {
   usage: PackageMinus,
   completion: BadgeCheck,
   correction: ArrowRightLeft,
+  adjustment: ClipboardCheck,
 }
 
 /** Рядок операції: іконка, назва, дата й деталі, сума. */
@@ -106,11 +108,14 @@ export function OperationList({
 }) {
   const [opened, setOpened] = useState<Op | null>(null)
   const navigate = useNavigate()
+  const { pathname, search } = useLocation()
   const units = useUnitLookup()
   // Завершення й виправлення — не операції, а їхні наслідки: ведуть у картку об'єкта
   const open = (o: Op) =>
     o.kind === 'completion' || o.kind === 'correction'
-      ? void navigate(`/objects/${o.objectId ?? ''}`)
+      ? void navigate(`/objects/${o.objectId ?? ''}`, {
+          state: backState('Фінанси', pathname + search),
+        })
       : setOpened(o)
   if (isPending) {
     return (
@@ -162,52 +167,5 @@ export function OperationSheet({ op, onClose }: { op: Op | null; onClose: () => 
       <StockRecordSheet record={r?.kind === 'stock' ? r.row : null} onClose={onClose} />
       <SaleSheet saleId={r?.kind === 'sale' ? r.saleId : null} onClose={onClose} />
     </>
-  )
-}
-
-export type FinanceDetail = {
-  title: string
-  description?: string
-  rows: Op[]
-  total: number
-  measure: Measure
-  /** Знак підсумку: прибуток — зі знаком і кольором. */
-  signed?: boolean
-}
-
-/** Універсальна панель деталей фінансів: підсумок = сума рядків під ним. */
-export function FinanceDetailSheet({
-  detail,
-  onClose,
-}: {
-  detail: FinanceDetail | null
-  onClose: () => void
-}) {
-  return (
-    <DetailSheet
-      open={Boolean(detail)}
-      onOpenChange={(o) => !o && onClose()}
-      title={detail?.title ?? ''}
-      description={detail?.description}
-      total={
-        detail && (
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 pt-1">
-            <span className="text-[13px] text-muted-foreground">
-              Разом · {detail.rows.length} рядк.
-            </span>
-            <Money
-              value={detail.total}
-              size="lg"
-              sign={detail.signed ? 'always' : 'auto'}
-              tone={detail.signed ? 'auto' : 'neutral'}
-            />
-          </div>
-        )
-      }
-    >
-      {detail && (
-        <OperationList rows={detail.rows} measure={detail.measure} empty="Операцій немає." />
-      )}
-    </DetailSheet>
   )
 }

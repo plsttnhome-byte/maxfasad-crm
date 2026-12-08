@@ -1,5 +1,6 @@
 import type { Measure, Op, OpKind } from '@/lib/calc/finance'
 import { formatMoney, formatQty } from '@/lib/format'
+import { adjustReasonLabel } from '../stock/adjustments'
 
 export const KIND_LABEL: Record<OpKind, string> = {
   payment: 'Оплата',
@@ -9,6 +10,7 @@ export const KIND_LABEL: Record<OpKind, string> = {
   usage: "Використано на об'єкті",
   completion: "Завершення об'єкта",
   correction: "Виправлення завершеного об'єкта",
+  adjustment: 'Списання зі складу',
 }
 
 /** Назва рядка: що це за операція. */
@@ -27,7 +29,12 @@ export function opTitle(o: Op): string {
     case 'completion':
       return `Завершено · ${o.objectAddress ?? ''}`
     case 'correction':
-      return `Виправлення · ${o.categoryName ?? o.itemName ?? ''}`
+      return `Виправлення · ${o.sourceTable === 'objects' ? 'вартість робіт' : (o.categoryName ?? o.itemName ?? '')}`
+    case 'adjustment':
+      // старі скасовані перерахунки зберігають свою назву
+      return o.title === 'count'
+        ? `${adjustReasonLabel(o.title)} · ${o.itemName ?? ''}`
+        : `Списання · ${o.itemName ?? ''}`
   }
 }
 
@@ -70,8 +77,17 @@ export function opDetails(o: Op, units?: UnitLookup): string {
           ? `скасовано (${formatMoney(o.oldValue ?? 0)})`
           : `${formatMoney(o.oldValue ?? 0)} → ${formatMoney(o.newValue)}`,
       )
-      if (o.title === 'recost') parts.push('перерахунок собівартості')
+      if (o.title === 'recost') parts.push('собівартість оновлено автоматично')
       break
+    case 'adjustment': {
+      parts.push(adjustReasonLabel(o.title))
+      if (o.qty !== null) {
+        const unit = o.itemId ? units?.get(o.itemId) : undefined
+        const q = [formatQty(Math.abs(o.qty)), unit].filter(Boolean).join(' ')
+        parts.push(o.qty < 0 ? `−${q}` : `+${q}`)
+      }
+      break
+    }
   }
   if (o.comment) parts.push(o.comment)
   return parts.filter(Boolean).join(' · ')
@@ -94,5 +110,10 @@ export function opAmount(o: Op, measure?: Measure): OpAmount {
   if (o.moneyOut !== 0) return { value: -o.moneyOut, sign: 'auto', tone: 'neutral' }
   if (o.kind === 'usage')
     return { value: o.stockOutObjects, sign: 'never', tone: 'neutral', note: 'зі складу' }
+  // коригування без руху грошей: списання — втрата прибутку; надлишок — лише на склад, не дохід
+  if (o.kind === 'adjustment')
+    return o.stockAdjust < 0
+      ? { value: o.stockAdjust, sign: 'always', tone: 'auto', note: 'списання складу' }
+      : { value: o.stockAdjust, sign: 'always', tone: 'neutral', note: 'на склад' }
   return { value: o.profit, sign: 'always', tone: 'auto', note: 'прибуток' }
 }

@@ -10,8 +10,8 @@ import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { lineTotalKopecks, priceDiffersMuch } from '@/lib/calc/stock'
-import { errorMessage } from '@/lib/errors'
-import { decimalToInput, formatPrice, parseDecimal, todayKyiv } from '@/lib/format'
+import { errorMessage, stockErrorHint } from '@/lib/errors'
+import { decimalToInput, formatPriceShort, parseDecimal, todayKyiv } from '@/lib/format'
 import { type StockRow, useItems, useSavePurchase } from './api'
 import { ItemPicker } from './item-picker'
 
@@ -30,6 +30,9 @@ const schema = z.object({
     .refine((v) => Number(parseDecimal(v, 4) ?? 0) > 0, 'Ціна більша за 0, напр. 550 або 12,75'),
   date: z.string().min(1, 'Вкажіть дату'),
   comment: z.string().trim().max(500, 'Не більше 500 символів'),
+  // службове (не зберігається): для якого товару форма сама підставила ціну і яку
+  auto_item: z.string(),
+  auto_price: z.string(),
 })
 type Values = z.infer<typeof schema>
 
@@ -59,6 +62,8 @@ export function PurchaseFormSheet({
     unit_cost: '',
     date: todayKyiv(),
     comment: '',
+    auto_item: '',
+    auto_price: '',
   })
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: empty() })
   const { reset, control, setValue, getValues } = form
@@ -73,6 +78,8 @@ export function PurchaseFormSheet({
             unit_cost: decimalToInput(purchase.unit_cost),
             date: purchase.date ?? todayKyiv(),
             comment: purchase.comment ?? '',
+            auto_item: '',
+            auto_price: '',
           }
         : {
             item_id: itemId ?? '',
@@ -80,6 +87,8 @@ export function PurchaseFormSheet({
             unit_cost: '',
             date: todayKyiv(),
             comment: '',
+            auto_item: '',
+            auto_price: '',
           },
     )
   }, [open, purchase, itemId, reset])
@@ -93,13 +102,24 @@ export function PurchaseFormSheet({
     [items.data, itemValue],
   )
 
-  // Ціна з минулої закупівлі — коли вибрали товар, а ціну ще не вводили.
-  // Окремий ефект після reset() вище: інакше скидання під час відкриття стирає підставлену ціну.
-  const lastPrice = item?.last_purchase_price ?? null
+  // Ціна з останньої закупівлі САМЕ вибраного товару. Форма пам'ятає, яку ціну підставила сама
+  // (`auto`): при зміні товару така ціна оновлюється або очищається, а введена вручну — ні.
+  // Товар береться з getValues(), а не з useWatch: на першому кадрі після відкриття useWatch ще
+  // показує товар попереднього відкриття — звідси бралася чужа ціна.
   useEffect(() => {
-    if (!open || purchase || lastPrice === null) return
-    if (!getValues('unit_cost')) setValue('unit_cost', decimalToInput(lastPrice))
-  }, [open, purchase, itemValue, lastPrice, getValues, setValue])
+    if (!open || purchase || !items.data) return
+    const id = getValues('item_id')
+    if (!id || getValues('auto_item') === id) return
+    const current = getValues('unit_cost')
+    const wasAuto = current === '' || current === getValues('auto_price')
+    const price = decimalToInput(items.data.find((i) => i.id === id)?.last_purchase_price ?? null)
+    if (wasAuto) setValue('unit_cost', price)
+    setValue('auto_item', id)
+    setValue('auto_price', wasAuto ? price : '')
+  }, [open, purchase, itemValue, items.data, getValues, setValue])
+  const autoPrice = useWatch({ control, name: 'auto_price' })
+  const autoPriceShown = !purchase && autoPrice !== '' && costValue === autoPrice
+  const noPurchasesYet = !purchase && Boolean(item) && item?.last_purchase_price === null
 
   const qty = parseDecimal(qtyValue ?? '', 3)
   const cost = parseDecimal(costValue ?? '', 4)
@@ -135,13 +155,15 @@ export function PurchaseFormSheet({
               reset({ ...v, item_id: '', qty: '', unit_cost: '', comment: '' })
             } else onOpenChange(false)
           },
-          (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+          (error: unknown) =>
+            form.setError('root', { message: stockErrorHint(errorMessage(error), 'purchase') }),
         ),
     )()
 
   const { errors, isSubmitting } = form.formState
   return (
     <FormSheet
+      error={errors.root?.message}
       open={open}
       onOpenChange={onOpenChange}
       title={purchase ? 'Змінити закупівлю' : 'Закупівля'}
@@ -224,10 +246,20 @@ export function PurchaseFormSheet({
               {errors.unit_cost.message}
             </p>
           )}
+          {autoPriceShown && (
+            <p className="text-[13px] text-muted-foreground">
+              Ціна з останньої закупівлі цього товару — перевірте або змініть.
+            </p>
+          )}
+          {noPurchasesYet && !costValue && (
+            <p className="text-[13px] text-muted-foreground">
+              Закупівель цього товару ще не було — вкажіть ціну.
+            </p>
+          )}
           {unusualPrice && previous !== null && (
             <p className="flex items-center gap-1.5 text-[13px] text-ochre-ink">
               <TriangleAlert className="size-4" /> Ціна відрізняється від минулої (
-              {formatPrice(previous)}) більше ніж на 30 % — перевірте.
+              {formatPriceShort(previous)}) більше ніж на 30 % — перевірте.
             </p>
           )}
         </div>
@@ -237,6 +269,15 @@ export function PurchaseFormSheet({
             <span>Сума закупівлі</span>
             <Money value={total} size="sm" />
           </div>
+        )}
+
+        {/* виправлення помилки ≠ нова оплата: гроші лишаються на даті закупівлі */}
+        {purchase && (
+          <p className="text-[13px] text-muted-foreground">
+            Це виправлення помилки в записі: сума закупівлі зміниться на її ж даті, нового руху
+            грошей не буде. Якщо постачальнику реально доплатили пізніше — запишіть це окремою
+            витратою на дату оплати.
+          </p>
         )}
 
         <div className="grid grid-cols-2 gap-3">
@@ -262,12 +303,6 @@ export function PurchaseFormSheet({
           Закупівля — це гроші, витрачені на склад. У прибуток вона не входить: собівартість
           з'являється, коли матеріал використали на об'єкті.
         </p>
-
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.message}
-          </p>
-        )}
       </form>
     </FormSheet>
   )

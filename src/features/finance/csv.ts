@@ -5,12 +5,14 @@ import {
   type Op,
   type Overview,
   type Period,
+  type SpendGroup,
   toCsv,
   type TopObject,
 } from '@/lib/calc/finance'
 import { formatPercent } from '@/lib/calc/layers'
+import type { CompletedCosts } from './api'
 import { KIND_LABEL, opDetails, opTitle, type UnitLookup } from './labels'
-import { periodTitle } from './period'
+import { periodTitle, periodWords } from './period'
 
 export const HISTORY_NOTE =
   'Суми за минулі періоди враховують пізніші зміни й скасування операцій — за датою самої операції.'
@@ -36,6 +38,7 @@ export function operationsCsv(
     'Склад +',
     "Склад − (на об'єкти)",
     'Склад − (продано)',
+    'Склад − (списано)',
     'Прибуток',
     'Скасовано',
     'Причина скасування',
@@ -52,6 +55,7 @@ export function operationsCsv(
     csvNumber(o.stockIn),
     csvNumber(o.stockOutObjects),
     csvNumber(o.stockOutSales),
+    csvNumber(-o.stockAdjust),
     csvNumber(o.profit),
     o.cancelled ? 'так' : '',
     o.cancelReason,
@@ -59,64 +63,82 @@ export function operationsCsv(
   return { name: `maxfasad-operations-${fileDate(p)}.csv`, text: toCsv([head, ...body]) }
 }
 
-/** «Звіт»: підсумки, гроші за групами, склад, прибуток, найприбутковіші об'єкти. */
+/**
+ * «Звіт»: підсумки, гроші за групами, склад, прибуток, закінчені об'єкти. Ті самі суми, групи й
+ * назви, що в картках «Огляду». «Куди пішли» — три групи (сума групи — у 2-й колонці), категорії
+ * групи — у 3-й і 4-й колонках, щоб у Excel сума кожної колонки не рахувала гроші двічі.
+ */
 export function reportCsv(args: {
   period: Period
-  prev: Period
   cur: Overview
-  before: Overview
   inflow: Group[]
-  outflow: Group[]
+  spend: SpendGroup[]
   top: TopObject[]
+  /** Розклад закінчених об'єктів (матеріали, витрати); немає — колонки порожні. */
+  costs?: ReadonlyMap<string, CompletedCosts>
 }): { name: string; text: string } {
-  const { period, prev, cur, before, inflow, outflow, top } = args
-  const line = (label: string, a: number, b?: number) =>
-    b === undefined ? [label, csvNumber(a)] : [label, csvNumber(a), csvNumber(b)]
+  const { period, cur, inflow, spend, top, costs } = args
+  const words = periodWords(period)
+  const line = (label: string, a: number) => [label, csvNumber(a)]
+  const earned = cur.profit.works + cur.profit.sales + cur.profit.corrections
   const rows: string[][] = [
     ['Звіт MaxFasad', periodTitle(period)],
     ['Період', `${csvDate(period.from)} – ${csvDate(period.to)}`],
     ['Примітка', HISTORY_NOTE],
     [],
-    ['Підсумок', 'Сума', `Попередній період (${csvDate(prev.from)} – ${csvDate(prev.to)})`],
-    line('Прибуток бізнесу', cur.profit.business, before.profit.business),
-    line('Надійшло грошей', cur.money.in, before.money.in),
-    line('Витрачено грошей', cur.money.out, before.money.out),
-    [
-      'Маржинальність бізнесу',
-      formatPercent(cur.profit.marginBusiness),
-      formatPercent(before.profit.marginBusiness),
-    ],
+    ['Підсумок', 'Сума'],
+    line('Прибуток бізнесу', cur.profit.business),
+    line('Надійшло грошей', cur.money.in),
+    line('Витрачено грошей', cur.money.out),
+    line(`${words.span} (надійшло − витрачено)`, cur.money.net),
+    ['Маржинальність бізнесу', formatPercent(cur.profit.marginBusiness)],
     [],
-    ['Надійшло', 'Сума'],
+    ['Звідки надійшли гроші', 'Сума'],
     ...inflow.map((g) => line(g.label, g.total)),
     line('Разом надійшло', cur.money.in),
     [],
-    ['Куди пішли гроші', 'Сума'],
-    ...outflow.map((g) => line(g.label, g.total)),
+    ['Куди пішли гроші', 'Сума', 'Категорія', 'Сума категорії'],
+    ...spend.flatMap((g) => [
+      line(g.label, g.total),
+      ...g.categories.map((c) => ['', '', c.name, csvNumber(c.total)]),
+    ]),
     line('Разом витрачено', cur.money.out),
-    line('Різниця (надійшло − витрачено)', cur.money.net),
     [],
     ['Склад (за собівартістю)', 'Сума'],
     line('На початок', cur.stock.start),
     line('Закуплено', cur.stock.bought),
     line("Пішло на об'єкти", cur.stock.toObjects),
-    line('Продано', cur.stock.sold),
+    line('Продано (собівартість)', cur.stock.sold),
+    line('Списано зі складу', -cur.stock.adjusted),
     line('На кінець', cur.stock.end),
     [],
     ['Прибуток', 'Сума'],
-    line("З робіт (завершені об'єкти)", cur.profit.works),
-    line('З продажів', cur.profit.sales),
+    line("Закінчені об'єкти", cur.profit.works),
+    line('Продажі матеріалів', cur.profit.sales),
     line("Виправлення завершених об'єктів", cur.profit.corrections),
+    line('Заробив на роботах і продажах', earned),
     line('Загальні витрати', -cur.profit.generalExpenses),
+    line('Списання зі складу', cur.profit.writeOffs),
     line('Прибуток бізнесу', cur.profit.business),
     ['Маржа робіт', formatPercent(cur.profit.marginWorks)],
     ['Маржа продажів', formatPercent(cur.profit.marginSales)],
     ['Маржинальність бізнесу', formatPercent(cur.profit.marginBusiness)],
   ]
   if (top.length > 0) {
-    rows.push([], ["Найприбутковіші об'єкти", 'Прибуток', 'Вартість робіт', 'Маржа'])
+    rows.push(
+      [],
+      ["Закінчені об'єкти", 'Ціна', 'Матеріали', "Витрати на об'єкт", 'Прибуток', 'Маржа'],
+    )
     for (const t of top) {
-      rows.push([t.address, csvNumber(t.profit), csvNumber(t.price), formatPercent(t.margin)])
+      const c = costs?.get(t.objectId)
+      rows.push([
+        t.address,
+        csvNumber(t.price),
+        c ? csvNumber(c.materials) : '',
+        c ? csvNumber(c.expenses) : '',
+        csvNumber(t.profit),
+        formatPercent(t.margin),
+      ])
     }
   }
   return { name: `maxfasad-report-${fileDate(period)}.csv`, text: toCsv(rows) }

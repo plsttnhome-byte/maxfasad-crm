@@ -19,9 +19,10 @@ import {
 import { formatPercent } from '@/lib/calc/layers'
 import { saleMargin } from '@/lib/calc/sale'
 import { errorMessage } from '@/lib/errors'
-import { formatDate, formatMoney, formatPrice, formatQty } from '@/lib/format'
+import { formatDate, formatMoney, formatMoneyExact, formatPrice, formatQty } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useIsDesktop } from '@/lib/use-media-query'
+import { RecordCostSources } from '../stock/adjustment-calc'
 import { useClients } from '../clients/api'
 import {
   activeLines,
@@ -66,7 +67,8 @@ export function SaleSheet({ saleId, onClose }: { saleId: string | null; onClose:
 
   const lineById = new Map((s?.lines ?? []).map((l) => [l.id, l]))
   const describe = (field: string, value: unknown) => {
-    if (MONEY.has(field)) return value === null ? '—' : formatMoney(toKopecks(value as number))
+    // історія змін — точно, до копійки
+    if (MONEY.has(field)) return value === null ? '—' : formatMoneyExact(toKopecks(value as number))
     if (field === 'list_price') return formatPrice(value as number)
     if (field === 'qty') return formatQty(value as number)
     if (field === 'client_id')
@@ -137,7 +139,7 @@ export function SaleSheet({ saleId, onClose }: { saleId: string | null; onClose:
                       </span>
                       <span className="num text-muted-foreground">
                         {formatQty(l.qty)} {l.item?.unit?.name} × {formatPrice(l.list_price)} ={' '}
-                        {formatMoney(toKopecks(l.list_amount))}
+                        {formatMoneyExact(toKopecks(l.list_amount))}
                       </span>
                       <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-muted-foreground">
                         <span>
@@ -150,6 +152,13 @@ export function SaleSheet({ saleId, onClose }: { saleId: string | null; onClose:
                           прибуток <Money value={revenue - cost} size="sm" tone="auto" />
                         </span>
                       </span>
+                      {!s.cancelled_at && (
+                        <RecordCostSources
+                          column="sale_item_id"
+                          id={l.id}
+                          unit={l.item?.unit?.name ?? ''}
+                        />
+                      )}
                     </li>
                   )
                 })}
@@ -244,7 +253,10 @@ export function SaleSheet({ saleId, onClose }: { saleId: string | null; onClose:
                 setReason('')
                 onClose()
               },
-              onError: (e) => toast.error(errorMessage(e)),
+              onError: (e) => {
+                const message = errorMessage(e)
+                if (message) toast.error(message)
+              },
             },
           )
         }

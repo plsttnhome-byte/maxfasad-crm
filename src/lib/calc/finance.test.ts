@@ -13,10 +13,12 @@ import {
   overview,
   previousPeriod,
   purchaseGroups,
+  spendGroups,
   toCsv,
   toOp,
   topObjects,
 } from './finance'
+import { opDetails, opTitle } from '@/features/finance/labels'
 
 /** Рядок v_operations для тесту (гривні, як у базі). */
 let n = 0
@@ -51,6 +53,7 @@ function op(kind: string, date: string, over: Partial<OperationRow> = {}): Op {
     source_id: null,
     old_value: null,
     new_value: null,
+    stock_adjust: 0,
     ...over,
   })
 }
@@ -117,6 +120,7 @@ describe('огляд: сценарій Н до гривні', () => {
       bought: 165_000,
       toObjects: 110_000,
       sold: 0,
+      adjusted: 0,
       end: 55_000,
     })
   })
@@ -136,6 +140,7 @@ describe('огляд: сценарій Н до гривні', () => {
       bought: 1_100_000,
       toObjects: 165_000,
       sold: 275_000,
+      adjusted: 0,
       end: 715_000,
     })
   })
@@ -181,6 +186,49 @@ describe('деталізація = підсумку', () => {
       total: 1_100_000,
       share: 1,
     })
+  })
+
+  it("«куди пішли» трьома групами: матеріали, витрати на об'єкти, загальні; разом = витрачено", () => {
+    const ops = [
+      op('purchase', '2026-11-02', { money_out: 300 }),
+      op('expense', '2026-11-03', {
+        ...C,
+        category_name: 'Бригада',
+        category_key: 'crew',
+        money_out: 120,
+      }),
+      op('expense', '2026-11-04', {
+        ...C,
+        category_name: 'Доставка',
+        category_key: 'del',
+        money_out: 30,
+      }),
+      op('expense', '2026-11-05', { category_name: 'Оренда', category_key: 'rent', money_out: 50 }),
+      op('expense', '2026-11-06', {
+        category_name: 'Оренда',
+        category_key: 'rent',
+        money_out: 999,
+        cancelled_at: '2026-11-07T10:00:00+00:00',
+      }),
+    ]
+    const { groups, total } = spendGroups(ops, nov)
+    expect(total).toBe(overview(ops, nov, 0).money.out)
+    expect(groups.map((g) => [g.key, g.total, g.categories])).toEqual([
+      ['purchases', 30_000, []],
+      [
+        'objectExpenses',
+        15_000,
+        [
+          { name: 'Бригада', total: 12_000 },
+          { name: 'Доставка', total: 3_000 },
+        ],
+      ],
+      ['generalExpenses', 5_000, [{ name: 'Оренда', total: 5_000 }]],
+    ])
+    for (const g of groups.slice(1))
+      expect(g.categories.reduce((a, c) => a + c.total, 0)).toBe(g.total)
+    expect(groups.reduce((a, g) => a + g.total, 0)).toBe(total)
+    for (const g of groups) expect(detailRows(ops, nov, g.filter).total).toBe(g.total)
   })
 
   it('надходження: оплати й продажі окремо', () => {
@@ -274,5 +322,117 @@ describe('CSV', () => {
         ['28.11.2026', 'клей; "Церезит"'],
       ]),
     ).toBe('﻿Дата;Опис\r\n28.11.2026;"клей; ""Церезит"""\r\n')
+  })
+})
+
+describe('виправлення вартості робіт завершеного об’єкта (міграція 20261130153409)', () => {
+  // завершено в жовтні: 120 000 помилково, витрати 1 000 → фінальний прибуток 119 000;
+  // у листопаді виправлено на 12 000 → рядок виправлення −108 000 (нове − старе), revenue 0
+  const ops: Op[] = [
+    op('completion', '2026-10-20', { ...C, profit: 119000, revenue: 120000 }),
+    op('payment', '2026-11-05', { ...C, party_name: 'Клієнт', money_in: 5000 }),
+    op('correction', '2026-11-28', {
+      ...C,
+      title: 'user',
+      profit: -108000,
+      source_table: 'objects',
+      source_id: 'C',
+      old_value: 120000,
+      new_value: 12000,
+    }),
+  ]
+
+  it('жовтень не переписується; у листопаді — виправлення рівно один раз', () => {
+    const oct = overview(ops, monthPeriod('2026-10'), 0).profit
+    expect(oct.works).toBe(11_900_000)
+    expect(oct.business).toBe(11_900_000)
+    const nov = overview(ops, monthPeriod('2026-11'), 0)
+    expect(nov.profit.corrections).toBe(-10_800_000)
+    expect(nov.profit.business).toBe(-10_800_000)
+    // виправлення не є ні новим завершенням, ні виручкою
+    expect(nov.profit.works).toBe(0)
+    expect(nov.profit.worksRevenue).toBe(0)
+    // оплата після завершення — лише гроші, не прибуток
+    expect(nov.money.payments).toBe(500_000)
+    // за обидва місяці разом: 12 000 − 1 000 = 11 000
+    const both = overview(ops, { from: '2026-10-01', to: '2026-11-30' }, 0).profit
+    expect(both.business).toBe(1_100_000)
+  })
+
+  it('назва й деталі рядка у списку операцій', () => {
+    const row = ops[2]!
+    expect(opTitle(row)).toBe('Виправлення · вартість робіт')
+    expect(opDetails(row)).toMatch(/120\s000 грн → 12\s000 грн/)
+  })
+})
+
+describe('коригування складу: списання — у прибутку, надлишок — ні; гроші не рухаються', () => {
+  // склад зараз 10 000; у грудні: списання 300 (пошкоджено), надлишок 200 (перерахунок), скасоване списання 999
+  const ops = [
+    op('purchase', '2026-11-20', {
+      money_out: 5000,
+      stock_in: 5000,
+      item_id: 'X',
+      item_name: 'Клей',
+    }),
+    op('adjustment', '2026-12-02', {
+      item_id: 'X',
+      item_name: 'Клей',
+      qty: -3,
+      title: 'writeoff',
+      profit: -300,
+      stock_adjust: -300,
+    }),
+    op('adjustment', '2026-12-03', {
+      item_id: 'X',
+      item_name: 'Клей',
+      qty: 2,
+      title: 'count',
+      profit: 0,
+      stock_adjust: 200,
+    }),
+    op('adjustment', '2026-12-03', {
+      item_id: 'X',
+      item_name: 'Клей',
+      qty: -9,
+      title: 'lost',
+      profit: -999,
+      stock_adjust: -999,
+      cancelled_at: '2026-12-03T12:00:00Z',
+    }),
+  ]
+  const dec = overview(ops, monthPeriod('2026-12'), 1_000_000)
+  const nov = overview(ops, monthPeriod('2026-11'), 1_000_000)
+
+  it('прибуток бізнесу місяця зменшує лише активне списання; надлишок прибутку не дає', () => {
+    expect(dec.profit.writeOffs).toBe(-30_000)
+    expect(dec.profit.business).toBe(-30_000)
+    expect(nov.profit.writeOffs).toBe(0)
+  })
+
+  it('гроші не змінюються', () => {
+    expect(dec.money).toMatchObject({ in: 0, out: 0, net: 0 })
+  })
+
+  it('склад: ± коригування за період, на початок / на кінець сходяться', () => {
+    expect(dec.stock).toEqual({
+      start: 1_010_000,
+      bought: 0,
+      toObjects: 0,
+      sold: 0,
+      adjusted: -10_000,
+      end: 1_000_000,
+    })
+    // листопад закінчився до коригувань: на кінець = зараз − (−300 + 200)
+    expect(nov.stock.end).toBe(1_010_000)
+  })
+
+  it('рядки операцій: назва, причина, кількість зі знаком і сума', () => {
+    const [, damaged, surplus] = ops
+    expect(opTitle(damaged!)).toBe('Списання · Клей')
+    expect(opDetails(damaged!)).toBe('Списання зі складу · −3')
+    expect(opDetails(surplus!)).toBe('Перерахунок (прибрано з CRM) · +2')
+    // старий перерахунок зберігає свою назву, а не «Списання»
+    expect(opTitle(surplus!)).toBe('Перерахунок (прибрано з CRM) · Клей')
   })
 })

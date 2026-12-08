@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Info, Lock, TriangleAlert } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -10,12 +10,29 @@ import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { estimateCostKopecks, shortageQty } from '@/lib/calc/stock'
-import { errorMessage } from '@/lib/errors'
-import { decimalToInput, formatDate, formatQty, parseDecimal, todayKyiv } from '@/lib/format'
+import { shortageQty } from '@/lib/calc/stock'
+import { errorMessage, stockErrorHint } from '@/lib/errors'
+import {
+  decimalToInput,
+  formatCount,
+  formatDate,
+  formatQty,
+  parseDecimal,
+  todayKyiv,
+} from '@/lib/format'
 import { toKopecks } from '@/lib/money'
-import { objectState, useObjectSummaries } from '../objects/api'
-import { type StockRow, useItems, useObjectUsages, useSaveUsage } from './api'
+import { sameValue, useSettled } from '@/lib/use-settled'
+import { CostBreakdown } from './adjustment-calc'
+import { toCalcLines } from './adjustments'
+import { objectState, useObjectSummaries, objectLabel } from '../objects/api'
+import {
+  type StockRow,
+  type UsagePreviewArgs,
+  useItems,
+  useObjectUsages,
+  useSaveUsage,
+  useUsagePreview,
+} from './api'
 import { ItemPicker } from './item-picker'
 import { PurchaseFormSheet } from './purchase-form'
 
@@ -36,9 +53,12 @@ type Values = z.infer<typeof schema>
 
 /**
  * «Використано на об'єкті»: об'єкт → товар → фактична кількість.
- * Один товар — один запис на об'єкті: якщо товар уже записано, форма змінює кількість у ньому.
+ * Кожне збереження нової форми — окремий запис (той самий товар на об'єкті можна записувати
+ * кілька разів); уже записане лише показується довідкою. «Змінити» — лише відкритий запис.
  * Не вистачає на складі → «Є 12, вказано 15» → «Записати 12» / «Додати закупівлю» / «Скасувати».
  */
+const RECORD_FORMS = { one: 'запис', few: 'записи', many: 'записів' }
+
 export function UsageFormSheet({
   open,
   onOpenChange,
@@ -89,28 +109,22 @@ export function UsageFormSheet({
     )
   }, [open, usage, objectId, itemId, reset])
 
-  const [objectValue, itemValue, qtyValue] = useWatch({
+  const [objectValue, itemValue, qtyValue, dateValue] = useWatch({
     control,
-    name: ['object_id', 'item_id', 'qty'],
+    name: ['object_id', 'item_id', 'qty', 'date'],
   })
   const objectUsages = useObjectUsages(objectValue || undefined)
   const item = (items.data ?? []).find((i) => i.id === itemValue)
   const unit = item?.unit?.name ?? ''
 
-  // Наявний запис цього товару на цьому об'єкті (якщо форма відкрита як «новий»)
-  const existing = useMemo(
-    () =>
-      usage
-        ? undefined
-        : (objectUsages.data ?? []).find((u) => u.item_id === itemValue && !u.cancelled_at),
-    [usage, objectUsages.data, itemValue],
-  )
-  const [filledFrom, setFilledFrom] = useState<string | null>(null)
-  if (open && existing && filledFrom !== existing.id) {
-    setFilledFrom(existing.id)
-    setValue('qty', decimalToInput(existing.qty))
-    setValue('date', existing.date)
-  }
+  // Уже записане цього товару на цьому об'єкті — лише довідка для нової форми (нічого не змінює)
+  const already = useMemo(() => {
+    if (usage) return null
+    const rows = (objectUsages.data ?? []).filter((u) => u.item_id === itemValue && !u.cancelled_at)
+    if (rows.length === 0) return null
+    return { count: rows.length, qty: rows.reduce((sum, u) => sum + Number(u.qty), 0) }
+  }, [usage, objectUsages.data, itemValue])
+  // Запис, що змінюється, — лише відкритий для зміни; нова форма завжди створює новий запис
   const target = usage
     ? {
         id: usage.id ?? '',
@@ -119,15 +133,7 @@ export function UsageFormSheet({
         cost: usage.amount,
         object_id: usage.object_id,
       }
-    : existing
-      ? {
-          id: existing.id,
-          item_id: existing.item_id,
-          qty: existing.qty,
-          cost: existing.total_cost,
-          object_id: existing.object_id,
-        }
-      : null
+    : null
 
   // Скільки доступно: залишок + кількість цього ж запису (вона повернеться під час зміни)
   const available =
@@ -143,24 +149,56 @@ export function UsageFormSheet({
   )
   const summary = choices.find((o) => o.id === objectValue)
 
-  // «Що зміниться» в прибутку об'єкта — приблизно, за середньою собівартістю
-  const estimate = qty && item ? estimateCostKopecks(qty, item.avg_cost) : 0
-  const replaced = target && target.object_id === objectValue ? toKopecks(target.cost) : 0
-  const priceK = summary?.price === null || !summary ? null : toKopecks(summary.price)
-  const materialsBefore = toKopecks(summary?.materials_total ?? 0)
-  const expensesK = toKopecks(summary?.expenses_total ?? 0)
-  const materialsAfter = materialsBefore - replaced + estimate
-  const profitBefore = priceK === null ? null : priceK - materialsBefore - expensesK
-  const profitAfter = priceK === null ? null : priceK - materialsAfter - expensesK
-
   // Матеріал завершеного об'єкта: змінюється лише кількість; різниця собівартості — виправлення
   const completedObject = usage
     ? (objects.data ?? []).find((o) => o.id === usage.object_id && o.completed_at)
     : undefined
   const locked = Boolean(completedObject && usage && !usage.cancelled_at)
-  const correction = locked && usage ? toKopecks(usage.amount) - estimate : 0
 
-  const submit = (addAnother: boolean) =>
+  // Точна собівартість за FIFO на дату запису — від бази (та сама функція, що й під час збереження,
+  // у транзакції, яку база відкочує). Поки її немає — жодної середньої чи приблизної суми.
+  const previewArgs: UsagePreviewArgs | null =
+    open && qty && Number(qty) > 0 && shortage === 0 && item
+      ? {
+          ...(target?.id ? { id: target.id } : {}),
+          object_id: (locked ? usage?.object_id : objectValue) ?? '',
+          item_id: itemValue,
+          date: (locked ? usage?.date : dateValue) ?? '',
+          qty,
+          // завершений об'єкт: як і збереження — з коментарем самого запису (змінюється лише кількість)
+          comment: locked ? (usage?.comment ?? '') : '',
+        }
+      : null
+  const ready = previewArgs !== null && Boolean(previewArgs.object_id && previewArgs.date)
+  const settledArgs = useSettled(ready ? previewArgs : null, 300)
+  const settled = ready && sameValue(settledArgs, previewArgs)
+  const exact = useUsagePreview(settled ? previewArgs : null)
+  const exactData = settled ? exact.data : undefined
+  const exactError =
+    settled && exact.isError ? stockErrorHint(errorMessage(exact.error), 'usage') : null
+  const estimate = exactData ? toKopecks(exactData.total) : null
+
+  const replaced = target && target.object_id === objectValue ? toKopecks(target.cost) : 0
+  const priceK = summary?.price === null || !summary ? null : toKopecks(summary.price)
+  const materialsBefore = toKopecks(summary?.materials_total ?? 0)
+  const expensesK = toKopecks(summary?.expenses_total ?? 0)
+  const materialsAfter = materialsBefore - replaced + (estimate ?? 0)
+  const profitBefore = priceK === null ? null : priceK - materialsBefore - expensesK
+  const profitAfter = priceK === null ? null : priceK - materialsAfter - expensesK
+
+  const correction = locked && usage && estimate !== null ? toKopecks(usage.amount) - estimate : 0
+
+  // Захист від подвійного натискання «Зберегти» (і Enter): поки збереження триває, повторне
+  // ігнорується — одне підтвердження = один запис.
+  const saving = useRef(false)
+  const submit = (addAnother: boolean) => {
+    if (saving.current) return Promise.resolve()
+    saving.current = true
+    return submitOnce(addAnother).finally(() => {
+      saving.current = false
+    })
+  }
+  const submitOnce = (addAnother: boolean) =>
     form.handleSubmit((v) => {
       if (shortage > 0) return
       if (locked && usage) {
@@ -180,7 +218,8 @@ export function UsageFormSheet({
               toast.success('Кількість змінено — різницю враховано у виправленнях')
               onOpenChange(false)
             },
-            (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+            (error: unknown) =>
+              form.setError('root', { message: stockErrorHint(errorMessage(error), 'usage') }),
           )
       }
       return save
@@ -199,10 +238,10 @@ export function UsageFormSheet({
             toast.success(target ? 'Кількість змінено' : "Записано на об'єкт")
             if (addAnother) {
               reset({ ...v, item_id: '', qty: '', comment: '' })
-              setFilledFrom(null)
             } else onOpenChange(false)
           },
-          (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+          (error: unknown) =>
+            form.setError('root', { message: stockErrorHint(errorMessage(error), 'usage') }),
         )
     })()
 
@@ -210,12 +249,13 @@ export function UsageFormSheet({
   return (
     <>
       <FormSheet
+        error={errors.root?.message}
         open={open && !buying}
         onOpenChange={onOpenChange}
         title={
           locked
             ? "Змінити кількість (об'єкт завершено)"
-            : usage || existing
+            : usage
               ? 'Змінити кількість'
               : "Використано на об'єкті"
         }
@@ -307,7 +347,7 @@ export function UsageFormSheet({
                   </option>
                   {choices.map((o) => (
                     <option key={o.id} value={o.id ?? ''}>
-                      {o.address} · {o.client_name}
+                      {objectLabel(o)}
                     </option>
                   ))}
                 </NativeSelect>
@@ -323,11 +363,14 @@ export function UsageFormSheet({
             </>
           )}
 
-          {existing && (
+          {already && (
             <p className="flex gap-2 rounded-xl bg-info-soft p-3.5 text-[13px] text-info">
               <Info className="size-4 shrink-0" />
-              Цей товар уже записано на об'єкт: {formatQty(existing.qty)} {unit}. Вкажіть фактичну
-              кількість — запис зміниться, нового не буде.
+              <span>
+                На цьому об'єкті вже записано {formatQty(already.qty)} {unit} (
+                {formatCount(already.count, RECORD_FORMS)}). Нова кількість додасться окремим
+                записом.
+              </span>
             </p>
           )}
 
@@ -373,9 +416,36 @@ export function UsageFormSheet({
             </div>
           )}
 
-          {locked && item && qty && (
+          {ready && (
+            <section
+              aria-label="Собівартість"
+              className="grid min-w-0 gap-1 rounded-xl bg-muted/70 p-3.5 text-[13px]"
+            >
+              {exactData ? (
+                <>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-semibold">
+                      Собівартість — за найстарішими закупівлями
+                    </span>
+                    <Money value={toKopecks(exactData.total)} size="sm" />
+                  </div>
+                  <div className="text-muted-foreground">
+                    <CostBreakdown lines={toCalcLines(exactData.lines)} unit={unit} />
+                  </div>
+                </>
+              ) : exactError ? (
+                <span role="alert" className="text-destructive">
+                  {exactError}
+                </span>
+              ) : (
+                <span className="text-muted-foreground">Рахуємо собівартість…</span>
+              )}
+            </section>
+          )}
+
+          {locked && item && qty && estimate !== null && (
             <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/70 p-3.5 text-[13px]">
-              <span>Виправлення поточного місяця (приблизно)</span>
+              <span>Виправлення поточного місяця</span>
               <Money value={correction} size="sm" sign="always" tone="auto" />
             </div>
           )}
@@ -401,29 +471,28 @@ export function UsageFormSheet({
                 </FormField>
               </div>
 
-              {summary && profitBefore !== null && profitAfter !== null && item && qty && (
-                <ImpactNote
-                  title="Прибуток об'єкта після збереження (приблизно)"
-                  before={
-                    <Money value={profitBefore} size="sm" tone="auto" className="font-normal" />
-                  }
-                  after={<Money value={profitAfter} size="sm" tone="auto" />}
-                >
-                  <LayerBar
-                    price={priceK}
-                    materials={materialsAfter}
-                    expenses={expensesK}
-                    size="sm"
-                  />
-                </ImpactNote>
-              )}
+              {summary &&
+                profitBefore !== null &&
+                profitAfter !== null &&
+                item &&
+                qty &&
+                estimate !== null && (
+                  <ImpactNote
+                    title="Прибуток об'єкта після збереження"
+                    before={
+                      <Money value={profitBefore} size="sm" tone="auto" className="font-normal" />
+                    }
+                    after={<Money value={profitAfter} size="sm" tone="auto" />}
+                  >
+                    <LayerBar
+                      price={priceK}
+                      materials={materialsAfter}
+                      expenses={expensesK}
+                      size="sm"
+                    />
+                  </ImpactNote>
+                )}
             </>
-          )}
-
-          {errors.root?.message && (
-            <p role="alert" className="text-sm text-destructive">
-              {errors.root.message}
-            </p>
           )}
         </form>
       </FormSheet>

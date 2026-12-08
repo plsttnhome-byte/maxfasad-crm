@@ -14,11 +14,30 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { errorMessage } from '@/lib/errors'
-import { formatDate, formatMoney, formatPrice, formatQty } from '@/lib/format'
+import { errorMessage, stockErrorHint } from '@/lib/errors'
+import { completedCancelText } from '@/lib/calc/corrections'
+import {
+  formatDate,
+  formatMoney,
+  formatMoneyExact,
+  formatPrice,
+  formatQty,
+  todayKyiv,
+} from '@/lib/format'
+import { useObjectSummaries } from '../objects/api'
 import { toKopecks } from '@/lib/money'
 import { useIsDesktop } from '@/lib/use-media-query'
-import { type StockRow, useCancelPurchase, useCancelUsage, useItems, useRecordHistory } from './api'
+import { AdjustmentCalcBlock, RecordCostSources } from './adjustment-calc'
+import { AdjustmentFormSheet } from './adjustment-form'
+import { adjustReasonLabel, autoUnitPrice } from './adjustments'
+import {
+  type StockRow,
+  useCancelAdjustment,
+  useCancelPurchase,
+  useCancelUsage,
+  useItems,
+  useRecordHistory,
+} from './api'
 import { PurchaseFormSheet } from './purchase-form'
 import { UsageFormSheet } from './usage-form'
 
@@ -32,41 +51,93 @@ const PURCHASE_FIELDS: Record<string, string> = {
 }
 const USAGE_FIELDS: Record<string, string> = {
   qty: 'Кількість',
-  total_cost: 'Собівартість (перерахунок)',
+  total_cost: 'Собівартість',
   date: 'Дата',
   object_id: "Об'єкт",
   item_id: 'Товар',
   comment: 'Коментар',
 }
 
-/** Картка складського запису (закупівля або використання): суми, історія, «Змінити», «Скасувати». */
+// списання: кількість у базі від'ємна (вибуття) — в історії без мінуса
+const ADJUSTMENT_FIELDS: Record<string, string> = {
+  qty: 'Кількість',
+  unit_cost: 'Ціна одиниці',
+  total_cost: 'Сума',
+  comment: 'Коментар',
+}
+// старий перерахунок (прибрано з CRM, лише скасовані в історії): кількість — різниця зі знаком
+const LEGACY_COUNT_FIELDS: Record<string, string> = { ...ADJUSTMENT_FIELDS, qty: 'Різниця' }
+
+/**
+ * Картка складського запису: закупівля, використання або списання («Змінити», «Скасувати»;
+ * скасування коригування — з обов'язковою причиною); суми, розрахунок коригування й історія змін.
+ */
 export function StockRecordSheet({
   record,
   onClose,
+  start,
 }: {
   record: StockRow | null
   onClose: () => void
+  /** Відкрити одразу форму зміни або підтвердження скасування (швидке меню рядка). */
+  start?: 'edit' | 'cancel'
 }) {
   const desktop = useIsDesktop()
   const isPurchase = record?.kind === 'purchase'
-  const history = useRecordHistory(isPurchase ? 'purchases' : 'usages', record?.id ?? undefined)
+  const isAdjust = record?.kind === 'adjustment'
+  const isLegacyCount = isAdjust && record?.reason === 'count'
+  const history = useRecordHistory(
+    isPurchase ? 'purchases' : isAdjust ? 'stock_adjustments' : 'usages',
+    record?.id ?? undefined,
+  )
   const items = useItems()
   const cancelPurchase = useCancelPurchase()
   const cancelUsage = useCancelUsage()
+  const cancelAdjustment = useCancelAdjustment()
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
 
   const r = record
+  const editingNow = editing || (start === 'edit' && Boolean(r))
+  const confirmingNow = confirming || (start === 'cancel' && Boolean(r))
   const amount = toKopecks(r?.amount ?? 0)
   const unit = r?.unit_name ?? ''
-  const cancel = isPurchase ? cancelPurchase : cancelUsage
+  const cancel = isPurchase ? cancelPurchase : isAdjust ? cancelAdjustment : cancelUsage
+  const inflow = Boolean(r?.is_inflow)
+  const item = items.data?.find((i) => i.id === r?.item_id)
+  // матеріал завершеного об'єкта: скасування не змінює фінальний прибуток — лише «Виправлення»
+  const objects = useObjectSummaries()
+  const usageOfCompleted =
+    r?.kind === 'usage' &&
+    Boolean(objects.data?.find((o) => o.id === r.object_id && o.completed_at))
 
-  const describe = (field: string, value: unknown) => {
-    if (field === 'unit_cost') return formatPrice(value as number)
+  const describe = (
+    field: string,
+    value: unknown,
+    _row: unknown,
+    state: Record<string, unknown> | null,
+  ) => {
+    if (field === 'unit_cost') {
+      if (value !== null) return formatPrice(value as number)
+      if (!isAdjust) return '—'
+      const auto = autoUnitPrice(state)
+      return auto === null
+        ? 'автоматично'
+        : `автоматично (${formatPrice(Math.round(auto * 100) / 100)})`
+    }
     if (field === 'total_cost' || field === 'total')
-      return value === null ? '—' : formatMoney(toKopecks(value as number))
-    if (field === 'qty') return `${formatQty(value as number)} ${unit}`
+      // історія змін — точно, до копійки
+      return value === null ? '—' : formatMoneyExact(toKopecks(value as number))
+    if (field === 'qty') {
+      // старий перерахунок: «−58 шт» (нестача) / «+3 шт» (надлишок), як у самій картці
+      if (isLegacyCount) {
+        const n = Number(value)
+        return `${n < 0 ? '−' : n > 0 ? '+' : ''}${formatQty(Math.abs(n))} ${unit}`
+      }
+      return `${formatQty(isAdjust ? Math.abs(Number(value)) : (value as number))} ${unit}`
+    }
     if (field === 'item_id') return items.data?.find((i) => i.id === value)?.name ?? 'інший'
     if (field === 'object_id') return 'інший'
     return undefined
@@ -74,7 +145,7 @@ export function StockRecordSheet({
 
   return (
     <>
-      <Sheet open={Boolean(r) && !editing} onOpenChange={(o) => !o && onClose()}>
+      <Sheet open={Boolean(r) && !start && !editingNow} onOpenChange={(o) => !o && onClose()}>
         <SheetContent
           side={desktop ? 'right' : 'bottom'}
           className={
@@ -87,7 +158,12 @@ export function StockRecordSheet({
             <>
               <SheetHeader className="p-0 pr-8">
                 <SheetTitle className="font-display text-lg font-semibold">
-                  {isPurchase ? 'Закупівля' : "Використано на об'єкті"} · {r.item_name}
+                  {isPurchase
+                    ? 'Закупівля'
+                    : isAdjust
+                      ? adjustReasonLabel(r.reason)
+                      : "Використано на об'єкті"}{' '}
+                  · {r.item_name}
                 </SheetTitle>
                 <SheetDescription>
                   {formatDate(r.date ?? '')}
@@ -97,15 +173,30 @@ export function StockRecordSheet({
 
               <div className="grid gap-1">
                 <Money
-                  value={isPurchase ? -amount : amount}
+                  value={isPurchase || (isAdjust && !inflow) ? -amount : amount}
                   size="xl"
-                  sign={isPurchase ? 'always' : 'never'}
+                  sign={isPurchase || isAdjust ? 'always' : 'never'}
                   className={r.cancelled_at ? 'text-muted-foreground line-through' : undefined}
                 />
-                <p className="num text-sm">
-                  {formatQty(r.qty)} {unit} × {formatPrice(r.unit_cost)}
-                  {!isPurchase && ' (собівартість за одиницю)'}
-                </p>
+                {isAdjust ? (
+                  <AdjustmentCalcBlock row={r} />
+                ) : isPurchase ? (
+                  <p className="num text-sm">
+                    {formatQty(r.qty)} {unit} × {formatPrice(r.unit_cost)}
+                  </p>
+                ) : r.cancelled_at ? (
+                  // скасоване використання партій уже не тримає: лише кількість і сума на той момент
+                  <p className="num text-sm">
+                    {formatQty(r.qty)} {unit} — собівартість на момент скасування
+                  </p>
+                ) : (
+                  <>
+                    <p className="num text-sm">
+                      Використано {formatQty(r.qty)} {unit}
+                    </p>
+                    <RecordCostSources column="usage_id" id={r.id} unit={unit} />
+                  </>
+                )}
                 {r.comment && <p className="text-sm">{r.comment}</p>}
                 {r.cancelled_at && (
                   <p className="text-sm text-muted-foreground">
@@ -124,7 +215,15 @@ export function StockRecordSheet({
 
               <HistoryList
                 rows={history.data ?? []}
-                fields={isPurchase ? PURCHASE_FIELDS : USAGE_FIELDS}
+                fields={
+                  isPurchase
+                    ? PURCHASE_FIELDS
+                    : isLegacyCount
+                      ? LEGACY_COUNT_FIELDS
+                      : isAdjust
+                        ? ADJUSTMENT_FIELDS
+                        : USAGE_FIELDS
+                }
                 format={describe}
               />
 
@@ -133,7 +232,7 @@ export function StockRecordSheet({
                   <Button variant="outline" size="lg" onClick={() => setConfirming(true)}>
                     <XCircle /> Скасувати
                   </Button>
-                  <Button size="lg" onClick={() => setEditing(true)}>
+                  <Button size="lg" onClick={() => setEditing(true)} disabled={isAdjust && !item}>
                     <Pencil /> Змінити
                   </Button>
                 </div>
@@ -143,9 +242,22 @@ export function StockRecordSheet({
         </SheetContent>
       </Sheet>
 
-      {isPurchase ? (
+      {isAdjust ? (
+        item ? (
+          <AdjustmentFormSheet
+            open={editingNow}
+            onOpenChange={(o) => {
+              setEditing(o)
+              if (!o) onClose()
+            }}
+            item={item}
+            lastDate={null}
+            adjustment={r}
+          />
+        ) : null
+      ) : isPurchase ? (
         <PurchaseFormSheet
-          open={editing}
+          open={editingNow}
           onOpenChange={(o) => {
             setEditing(o)
             if (!o) onClose()
@@ -154,7 +266,7 @@ export function StockRecordSheet({
         />
       ) : (
         <UsageFormSheet
-          open={editing}
+          open={editingNow}
           onOpenChange={(o) => {
             setEditing(o)
             if (!o) onClose()
@@ -164,44 +276,76 @@ export function StockRecordSheet({
       )}
 
       <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
+        open={confirmingNow}
+        onOpenChange={(o) => {
+          setConfirming(o)
+          if (!o && start === 'cancel') onClose()
+        }}
         title={
-          r
-            ? `Скасувати ${isPurchase ? 'закупівлю' : 'запис'} ${formatQty(r.qty)} ${unit}?`
-            : 'Скасувати?'
+          !r
+            ? 'Скасувати?'
+            : `Скасувати ${isPurchase ? 'закупівлю' : isAdjust ? 'списання' : 'запис'} ${formatQty(r.qty)} ${unit}?`
         }
         consequence={
-          isPurchase
-            ? `товар зникне зі складу (${formatMoney(amount)} більше не рахуються у «витрачено грошей»), собівартість пізніших записів перерахується. Якщо без цієї закупівлі товару колись не вистачило б — скасування не пройде.`
-            : `собівартість об'єкта зменшиться на ${formatMoney(amount)}, кількість знову рахується на складі. Запис залишиться в історії як «скасовано».`
+          isAdjust
+            ? `${formatQty(r?.qty ?? 0)} ${unit} повернеться на склад, а списання ${formatMoney(amount)} зникне з прибутку. Запис залишиться в історії як «скасовано».`
+            : isPurchase
+              ? `товар зникне зі складу (${formatMoney(amount)} більше не рахуються у «витрачено грошей»), собівартість пізніших записів перерахується. Якщо без цієї закупівлі товару колись не вистачило б — скасування не пройде.`
+              : usageOfCompleted
+                ? completedCancelText('usage', amount, todayKyiv().slice(0, 7))
+                : `собівартість об'єкта зменшиться на ${formatMoney(amount)}, кількість знову рахується на складі. Запис залишиться в історії як «скасовано».`
         }
-        confirmLabel={isPurchase ? 'Скасувати закупівлю' : 'Скасувати запис'}
+        confirmLabel={
+          isPurchase ? 'Скасувати закупівлю' : isAdjust ? 'Скасувати списання' : 'Скасувати запис'
+        }
         cancelLabel="Ні"
         destructive
         pending={cancel.isPending}
-        onConfirm={() =>
-          r?.id &&
+        onConfirm={() => {
+          if (isAdjust && !reason.trim()) {
+            setReasonError('Вкажіть причину скасування')
+            return
+          }
+          if (!r?.id) return
           cancel.mutate(
             { id: r.id, reason },
             {
               onSuccess: () => {
-                toast.success(isPurchase ? 'Закупівлю скасовано' : 'Запис скасовано')
+                toast.success(
+                  isPurchase
+                    ? 'Закупівлю скасовано'
+                    : isAdjust
+                      ? 'Списання скасовано'
+                      : 'Запис скасовано',
+                )
                 setConfirming(false)
                 setReason('')
                 onClose()
               },
-              onError: (e) => toast.error(errorMessage(e)),
+              onError: (e) => {
+                const message = isPurchase
+                  ? stockErrorHint(errorMessage(e), 'purchase-cancel')
+                  : errorMessage(e)
+                if (message) toast.error(message)
+              },
             },
           )
-        }
+        }}
       >
-        <FormField label="Причина (необов'язково)" htmlFor="stock-cancel-reason">
+        <FormField
+          label={isAdjust ? 'Причина' : "Причина (необов'язково)"}
+          htmlFor="stock-cancel-reason"
+          error={isAdjust ? reasonError : undefined}
+        >
           <Input
             id="stock-cancel-reason"
             value={reason}
             maxLength={500}
-            onChange={(e) => setReason(e.target.value)}
+            aria-invalid={Boolean(isAdjust && reasonError)}
+            onChange={(e) => {
+              setReason(e.target.value)
+              setReasonError('')
+            }}
           />
         </FormField>
       </ConfirmDialog>

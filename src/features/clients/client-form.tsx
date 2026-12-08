@@ -30,7 +30,7 @@ type Values = z.infer<typeof clientSchema>
 
 const empty: Values = { name: '', phone: '', phone_extra: '', address: '', notes: '' }
 
-/** Створення / зміна клієнта. Обов'язкове лише ім'я; решта — під «+ Ще дані». */
+/** Створення / зміна клієнта. Обов'язкове лише ім'я; у новому решта — під «Ще дані», у зміні — усі поля. */
 export function ClientFormSheet({
   open,
   onOpenChange,
@@ -50,15 +50,14 @@ export function ClientFormSheet({
   const form = useForm<Values>({ resolver: zodResolver(clientSchema), defaultValues: empty })
   const { reset, control } = form
 
-  // Під час відкриття: показати «ще дані», якщо вони вже заповнені (стан змінюється в рендері, не в ефекті)
+  // Під час відкриття: зміна клієнта — усі поля одразу; новий — лише ім'я і «Ще дані»
+  // (стан змінюється в рендері, не в ефекті)
   const [openedFor, setOpenedFor] = useState<string | null>(null)
   const openKey = open ? (client?.id ?? 'new') : null
   if (openKey !== openedFor) {
     setOpenedFor(openKey)
     if (openKey) {
-      setMore(
-        Boolean(client && (client.phone || client.phone_extra || client.address || client.notes)),
-      )
+      setMore(Boolean(client))
     }
   }
 
@@ -101,6 +100,7 @@ export function ClientFormSheet({
   const { errors, isSubmitting } = form.formState
   return (
     <FormSheet
+      error={errors.root?.message}
       open={open}
       onOpenChange={onOpenChange}
       title={client ? 'Змінити клієнта' : 'Новий клієнт'}
@@ -183,7 +183,12 @@ export function ClientFormSheet({
             </FormField>
           </>
         ) : (
-          <Button type="button" variant="ghost" className="w-fit" onClick={() => setMore(true)}>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto min-h-10 w-fit max-w-full justify-start py-2 text-left whitespace-normal"
+            onClick={() => setMore(true)}
+          >
             <ChevronDown /> Ще дані: телефон, адреса, нотатки
           </Button>
         )}
@@ -208,12 +213,6 @@ export function ClientFormSheet({
             ))}
             <span>Якщо це інша людина — просто збережіть.</span>
           </div>
-        )}
-
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.message}
-          </p>
         )}
       </form>
     </FormSheet>

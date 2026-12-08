@@ -49,6 +49,7 @@ export type Database = {
           starter_data_created_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           company_name?: string
           created_at?: string
@@ -82,6 +83,7 @@ export type Database = {
           owner_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           cancel_reason?: string
@@ -136,6 +138,7 @@ export type Database = {
           phone_extra: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string
           archived_at?: string | null
@@ -179,6 +182,7 @@ export type Database = {
           unit: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           category_id?: string | null
@@ -253,6 +257,7 @@ export type Database = {
           sort: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -291,6 +296,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           cancel_reason?: string
@@ -363,6 +369,7 @@ export type Database = {
           unit_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           archived_at?: string | null
           avg_cost?: number | null
@@ -418,6 +425,7 @@ export type Database = {
           storage_path: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           caption?: string
           created_at?: string
@@ -466,6 +474,7 @@ export type Database = {
           sort: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -492,7 +501,7 @@ export type Database = {
         Row: {
           address: string
           archived_at: string | null
-          client_id: string
+          client_id: string | null
           completed_at: string | null
           created_at: string
           estimate_approved_at: string | null
@@ -511,10 +520,11 @@ export type Database = {
           updated_at: string
           work_notes: string
         }
+        ComputedFields: never
         Insert: {
           address: string
           archived_at?: string | null
-          client_id: string
+          client_id?: string | null
           completed_at?: string | null
           created_at?: string
           estimate_approved_at?: string | null
@@ -536,7 +546,7 @@ export type Database = {
         Update: {
           address?: string
           archived_at?: string | null
-          client_id?: string
+          client_id?: string | null
           completed_at?: string | null
           created_at?: string
           estimate_approved_at?: string | null
@@ -577,19 +587,20 @@ export type Database = {
           action: string
           changed_at: string
           id: string
-          new_values: Json
-          old_values: Json
+          new_values: NonNullable<Json>
+          old_values: NonNullable<Json>
           owner_id: string
           record_id: string
           source: string
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           changed_at?: string
           id?: string
-          new_values: Json
-          old_values: Json
+          new_values: NonNullable<Json>
+          old_values: NonNullable<Json>
           owner_id: string
           record_id: string
           source?: string
@@ -599,8 +610,8 @@ export type Database = {
           action?: string
           changed_at?: string
           id?: string
-          new_values?: Json
-          old_values?: Json
+          new_values?: NonNullable<Json>
+          old_values?: NonNullable<Json>
           owner_id?: string
           record_id?: string
           source?: string
@@ -624,6 +635,7 @@ export type Database = {
           unit_cost: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cancel_reason?: string
           cancelled_at?: string | null
@@ -681,6 +693,7 @@ export type Database = {
           seq: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cancel_reason?: string
           cancelled_at?: string | null
@@ -745,6 +758,7 @@ export type Database = {
           owner_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_received: number
           buyer_name?: string
@@ -783,6 +797,244 @@ export type Database = {
           },
         ]
       }
+      stock_adjustments: {
+        Row: {
+          cancel_reason: string
+          cancelled_at: string | null
+          comment: string
+          created_at: string
+          date: string
+          id: string
+          item_id: string
+          owner_id: string
+          qty: number
+          reason: string
+          seq: number
+          total_cost: number | null
+          unit_cost: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date: string
+          id?: string
+          item_id: string
+          owner_id?: string
+          qty: number
+          reason: string
+          seq?: number
+          total_cost?: number | null
+          unit_cost?: number | null
+          updated_at?: string
+        }
+        Update: {
+          cancel_reason?: string
+          cancelled_at?: string | null
+          comment?: string
+          created_at?: string
+          date?: string
+          id?: string
+          item_id?: string
+          owner_id?: string
+          qty?: number
+          reason?: string
+          seq?: number
+          total_cost?: number | null
+          unit_cost?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_adjustments_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_allocations: {
+        Row: {
+          adjustment_id: string | null
+          id: string
+          item_id: string
+          layer_id: string
+          owner_id: string
+          qty: number
+          sale_item_id: string | null
+          usage_id: string | null
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment_id?: string | null
+          id?: string
+          item_id: string
+          layer_id: string
+          owner_id: string
+          qty: number
+          sale_item_id?: string | null
+          usage_id?: string | null
+          value: number
+        }
+        Update: {
+          adjustment_id?: string | null
+          id?: string
+          item_id?: string
+          layer_id?: string
+          owner_id?: string
+          qty?: number
+          sale_item_id?: string | null
+          usage_id?: string | null
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_allocations_adjustment_id_fkey"
+            columns: ["adjustment_id"]
+            isOneToOne: false
+            referencedRelation: "stock_adjustments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_allocations_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_allocations_layer_id_fkey"
+            columns: ["layer_id"]
+            isOneToOne: false
+            referencedRelation: "stock_layers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_allocations_sale_item_id_fkey"
+            columns: ["sale_item_id"]
+            isOneToOne: false
+            referencedRelation: "sale_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_allocations_usage_id_fkey"
+            columns: ["usage_id"]
+            isOneToOne: false
+            referencedRelation: "usages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_layers: {
+        Row: {
+          date: string
+          id: string
+          item_id: string
+          owner_id: string
+          purchase_id: string
+          qty: number
+          remaining_qty: number
+          remaining_value: number
+          seq: number
+          value: number
+        }
+        ComputedFields: never
+        Insert: {
+          date: string
+          id?: string
+          item_id: string
+          owner_id: string
+          purchase_id: string
+          qty: number
+          remaining_qty: number
+          remaining_value: number
+          seq: number
+          value: number
+        }
+        Update: {
+          date?: string
+          id?: string
+          item_id?: string
+          owner_id?: string
+          purchase_id?: string
+          qty?: number
+          remaining_qty?: number
+          remaining_value?: number
+          seq?: number
+          value?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_layers_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_layers_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: true
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_revaluations: {
+        Row: {
+          adjustment_id: string
+          amount: number
+          id: string
+          item_id: string
+          layer_id: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          adjustment_id: string
+          amount: number
+          id?: string
+          item_id: string
+          layer_id: string
+          owner_id: string
+        }
+        Update: {
+          adjustment_id?: string
+          amount?: number
+          id?: string
+          item_id?: string
+          layer_id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_revaluations_adjustment_id_fkey"
+            columns: ["adjustment_id"]
+            isOneToOne: false
+            referencedRelation: "stock_adjustments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_revaluations_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_revaluations_layer_id_fkey"
+            columns: ["layer_id"]
+            isOneToOne: false
+            referencedRelation: "stock_layers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       units: {
         Row: {
           created_at: string
@@ -793,6 +1045,7 @@ export type Database = {
           sort: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -829,6 +1082,7 @@ export type Database = {
           total_cost: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cancel_reason?: string
           cancelled_at?: string | null
@@ -898,6 +1152,7 @@ export type Database = {
           plan_amount: number | null
           plan_qty: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_object_summary: {
@@ -925,6 +1180,7 @@ export type Database = {
           status_is_completed: boolean | null
           status_name: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "objects_client_id_fkey"
@@ -968,11 +1224,13 @@ export type Database = {
           revenue: number | null
           source_id: string | null
           source_table: string | null
+          stock_adjust: number | null
           stock_in: number | null
           stock_out_objects: number | null
           stock_out_sales: number | null
           title: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_stock_history: {
@@ -985,19 +1243,23 @@ export type Database = {
           created_at: string | null
           date: string | null
           id: string | null
+          is_inflow: boolean | null
           item_id: string | null
           item_name: string | null
           kind: string | null
           object_address: string | null
           object_id: string | null
           owner_id: string | null
+          price_manual: boolean | null
           qty: number | null
+          reason: string | null
           sale_id: string | null
           seq: number | null
           unit_cost: number | null
           unit_name: string | null
           used_after: boolean | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -1010,15 +1272,34 @@ export type Database = {
         Args: { p_id: string; p_reason: string }
         Returns: undefined
       }
+      cancel_stock_adjustment: {
+        Args: { p_id: string; p_reason: string }
+        Returns: undefined
+      }
       cancel_usage: {
         Args: { p_id: string; p_reason: string }
         Returns: undefined
       }
       check_business_date: { Args: { d: string }; Returns: undefined }
       complete_object: { Args: { p_object_id: string }; Returns: undefined }
-      ensure_starter_data: { Args: never; Returns: boolean }
-      kyiv_today: { Args: never; Returns: string }
-      list_orphan_photo_files: { Args: never; Returns: string[] }
+      correct_completed_price: {
+        Args: { p_new_price: number; p_object_id: string }
+        Returns: undefined
+      }
+      delete_item: { Args: { p_id: string }; Returns: undefined }
+      ensure_starter_data: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      kyiv_today: { Args: Record<PropertyKey, never>; Returns: string }
+      list_orphan_photo_files: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      preview_stock_change: {
+        Args: { p_args: Json; p_fn: string }
+        Returns: Json
+      }
       recost_item: { Args: { p_item_id: string }; Returns: undefined }
       save_purchase: {
         Args: {
@@ -1044,6 +1325,18 @@ export type Database = {
         }
         Returns: string
       }
+      save_stock_adjustment: {
+        Args: {
+          p_comment: string
+          p_date: string
+          p_id?: string
+          p_item_id: string
+          p_qty: number
+          p_reason: string
+          p_unit_cost: number
+        }
+        Returns: string
+      }
       save_usage: {
         Args: {
           p_comment: string
@@ -1060,6 +1353,11 @@ export type Database = {
         Returns: undefined
       }
       stock_check_qty: { Args: { p_qty: number }; Returns: undefined }
+      stock_cost_snapshot: { Args: Record<PropertyKey, never>; Returns: Json }
+      stock_record_sources: {
+        Args: { p_adjustment?: string; p_sale_item?: string; p_usage?: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never

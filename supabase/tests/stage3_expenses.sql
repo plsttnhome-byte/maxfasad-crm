@@ -155,6 +155,9 @@ begin
     insert into public.expenses (date, amount, category_id) values (null, 10, ads);
     raise exception 'FAIL null date';
   exception when check_violation or not_null_violation then null; end;
+  -- tools: title optional by default (20261130183804); the «потрібна назва» flag still works
+  insert into public.expenses (date, amount, category_id, title) values (public.kyiv_today(), 10, tools, '');
+  update public.expense_categories set requires_title = true where id = tools;
   begin
     insert into public.expenses (date, amount, category_id, title) values (public.kyiv_today(), 10, tools, '   ');
     raise exception 'FAIL required title skipped';

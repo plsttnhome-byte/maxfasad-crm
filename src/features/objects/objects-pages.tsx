@@ -3,34 +3,28 @@ import {
   ArchiveRestore,
   Building2,
   CheckCircle2,
-  HandCoins,
-  Package,
+  ChevronRight,
   Pencil,
-  Phone,
   Plus,
-  Receipt,
+  UserRound,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ListRow, ProgressBar, RowList, Section, StatusPill } from '@/components/shared/blocks'
 import { SearchField, Segmented } from '@/components/shared/fields'
-import { LayerBar, LayerLegend } from '@/components/shared/layer-bar'
+import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errors'
+import { backState, useBack } from '@/lib/back'
 import { formatDate } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useClient } from '../clients/api'
-import { EstimateTab } from '../estimate/estimate-tab'
-import { ExpenseFormSheet } from '../expenses/expense-form'
-import { ObjectExpensesSection } from '../expenses/expenses-section'
-import { ObjectMaterialsSection } from '../stock/object-materials'
 import { useObjectUsages } from '../stock/api'
 import { UsageFormSheet } from '../stock/usage-form'
 import { PaymentsSection } from '../payments/payments-section'
-import { PaymentFormSheet } from '../payments/payment-form'
 import { PhotosSection } from '../photos/photos-section'
 import { useDictionary } from '../settings/api'
 import {
@@ -42,6 +36,8 @@ import {
   useSetObjectArchived,
 } from './api'
 import { CompleteObjectDialog, CorrectionsSection, FinalResultSection } from './completion'
+import { MarginBadge, ObjectMoneyList } from './cost-breakdown'
+import { CostsTab } from './costs-tab'
 import { ObjectFormSheet } from './object-form'
 
 /** «Залишилось отримати» / «Переплата» / «Оплачено» для рядка списку. */
@@ -92,7 +88,8 @@ export function ObjectsPage() {
   const statusOptions = [
     { value: 'all', label: 'Усі статуси' },
     ...(statuses.data ?? [])
-      .filter((s) => !s.is_hidden)
+      // фільтр — лише для активних: системне «Завершено» тут не потрібне
+      .filter((s) => !s.is_hidden && !s.is_completed)
       .map((s) => ({ value: s.id, label: s.name })),
   ]
 
@@ -137,6 +134,7 @@ export function ObjectsPage() {
               <ListRow
                 key={o.id}
                 to={`/objects/${o.id}`}
+                state={backState("Об'єкти")}
                 icon={Building2}
                 title={o.address}
                 subtitle={[o.client_name, o.status_name].filter(Boolean).join(' · ')}
@@ -176,32 +174,34 @@ export function ObjectsPage() {
   )
 }
 
-type Tab = 'overview' | 'estimate' | 'materials' | 'expenses' | 'payments' | 'photos'
+type Tab = 'overview' | 'expenses' | 'payments' | 'photos'
 const TABS: { value: Tab; label: string }[] = [
   { value: 'overview', label: 'Огляд' },
-  { value: 'estimate', label: 'Кошторис' },
-  { value: 'materials', label: 'Матеріали' },
   { value: 'expenses', label: 'Витрати' },
   { value: 'payments', label: 'Оплати' },
   { value: 'photos', label: 'Фото' },
 ]
+/** Старі посилання: «Кошторис» прибрано з інтерфейсу (дані лишились), «Матеріали» — у «Витратах». */
+function resolveTab(raw: string | null): Tab {
+  if (raw === 'materials') return 'expenses'
+  return TABS.find((t) => t.value === raw)?.value ?? 'overview'
+}
 
 export function ObjectPage() {
   const { id } = useParams()
   const object = useObject(id)
   const summaries = useObjectSummaries()
-  const client = useClient(object.data?.client_id)
+  const client = useClient(object.data?.client_id ?? undefined)
   const archive = useSetObjectArchived()
   const [params, setParams] = useSearchParams()
   const [editing, setEditing] = useState(false)
-  const [paying, setPaying] = useState(false)
-  const [spending, setSpending] = useState(false)
   const [using, setUsing] = useState(false)
   const [completing, setCompleting] = useState(false)
   const usages = useObjectUsages(id)
   const navigate = useNavigate()
+  const back = useBack({ to: '/objects', label: "Об'єкти" })
 
-  const tab = (TABS.find((t) => t.value === params.get('tab'))?.value ?? 'overview') as Tab
+  const tab = resolveTab(params.get('tab'))
   const summary = summaries.data?.find((s) => s.id === id)
 
   if (object.isPending) return <ListSkeleton rows={3} />
@@ -243,10 +243,8 @@ export function ObjectPage() {
     <div className="grid gap-4">
       <PageHeader
         title={o.address}
-        eyebrow={["Об'єкт", summary?.status_name, archived ? 'в архіві' : '']
-          .filter(Boolean)
-          .join(' · ')}
-        back={{ to: '/objects', label: "Об'єкти" }}
+        back={back}
+        inlineActions
         actions={
           <Button
             variant="outline"
@@ -258,31 +256,50 @@ export function ObjectPage() {
           </Button>
         }
       />
-      {c && (
-        <div className="-mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+      {/* компактна шапка: стан і дані об'єкта → клієнт, потім вкладки */}
+      <div className="-mt-6 grid gap-2 md:-mt-7">
+        {/* статус · площа · початок робіт — одним компактним рядком */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+          {summary?.status_name && (
+            <StatusPill tone={completed ? 'positive' : 'neutral'}>{summary.status_name}</StatusPill>
+          )}
+          {archived && <StatusPill tone="warning">В архіві</StatusPill>}
+          {o.facade_area_m2 !== null && (
+            <span>{String(o.facade_area_m2).replace('.', ',')} м²</span>
+          )}
+          {o.start_date && <span>з {formatDate(o.start_date)}</span>}
+        </div>
+
+        {/* клієнт: уся смуга веде в картку клієнта — там телефони з дзвінком */}
+        {c ? (
           <Link
             to={`/clients/${c.id}`}
-            className="inline-flex min-h-11 items-center font-semibold underline-offset-2 hover:underline"
+            state={backState(o.address)}
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border bg-card px-3 py-1.5 transition-colors hover:bg-muted/60"
           >
-            {c.name}
-          </Link>
-          {o.facade_area_m2 !== null && (
-            <span className="text-muted-foreground">
-              {String(o.facade_area_m2).replace('.', ',')} м²
+            <UserRound aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+            <span className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-snug font-semibold break-words">
+              {c.name}
             </span>
-          )}
-          {o.start_date && (
-            <span className="text-muted-foreground">з {formatDate(o.start_date)}</span>
-          )}
-          {c.phone && (
-            <Button asChild variant="outline" size="sm" className="ml-auto">
-              <a href={`tel:${c.phone.replace(/[^\d+]/g, '')}`}>
-                <Phone /> Подзвонити
-              </a>
-            </Button>
-          )}
-        </div>
-      )}
+            <ChevronRight aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+          </Link>
+        ) : (
+          <div className="flex min-h-11 min-w-0 items-center gap-2 rounded-xl border bg-card py-1 pr-1 pl-3">
+            <UserRound aria-hidden className="size-[18px] shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 text-sm text-muted-foreground">Без клієнта</span>
+            {!archived && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0"
+                onClick={() => setEditing(true)}
+              >
+                <Plus /> Клієнт
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
       <Segmented
         label="Розділи об'єкта"
@@ -306,33 +323,57 @@ export function ObjectPage() {
             ) : (
               <Section title="Очікуваний прибуток">
                 {price === null ? (
-                  <div className="grid gap-2">
-                    <span className="font-semibold">Вкажіть вартість робіт</span>
-                    <Button variant="outline" className="w-fit" onClick={() => setEditing(true)}>
-                      <Pencil /> Вказати вартість
-                    </Button>
-                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Вкажіть вартість робіт — і тут буде видно очікуваний прибуток.
+                  </p>
                 ) : (
-                  <div className="grid gap-1">
-                    <Money
-                      value={price - cost}
-                      size="xl"
-                      tone="auto"
-                      className="whitespace-normal!"
-                    />
-                    <span className="text-sm text-muted-foreground">
-                      з вартості робіт <Money value={price} size="sm" className="text-foreground" />
-                    </span>
+                  <div className="grid gap-1 pt-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <Money
+                        value={price - cost}
+                        size="xl"
+                        tone="auto"
+                        className="whitespace-normal!"
+                      />
+                      <MarginBadge profit={price - cost} price={price} />
+                    </div>
                   </div>
                 )}
                 <LayerBar
                   price={price}
                   materials={materials}
                   expenses={expenses}
-                  className="my-3"
+                  className="my-4"
                 />
-                <LayerLegend price={price} materials={materials} expenses={expenses} />
+                <ObjectMoneyList
+                  objectId={o.id}
+                  price={price}
+                  materials={materials}
+                  expenses={expenses}
+                  profit={price === null ? null : price - cost}
+                  profitLabel="Очікуваний прибуток"
+                  onEditPrice={archived ? undefined : () => setEditing(true)}
+                  showProfit={false}
+                />
               </Section>
+            )}
+            {!locked && (
+              <div className="grid justify-items-start gap-1.5">
+                {/* другорядна дія: компактна, контурна; завершення — лише після підтвердження */}
+                <Button
+                  variant="outline"
+                  disabled={price === null}
+                  aria-describedby="complete-hint"
+                  onClick={() => setCompleting(true)}
+                >
+                  <CheckCircle2 /> Завершити об'єкт
+                </Button>
+                <p id="complete-hint" className="text-xs text-muted-foreground">
+                  {price === null
+                    ? "Щоб завершити об'єкт, вкажіть вартість робіт."
+                    : 'Завершення фіксує результат; далі — лише виправлення з історією, без повернення в роботу.'}
+                </p>
+              </div>
             )}
             <Section title="Оплата">
               <dl className="grid gap-2 text-sm">
@@ -364,39 +405,6 @@ export function ObjectPage() {
             </Section>
           </div>
           <div className="grid gap-4">
-            <div className="grid grid-cols-2 gap-2">
-              <Button size="lg" onClick={() => setPaying(true)} disabled={archived}>
-                <HandCoins /> Оплата
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                onClick={() => setSpending(true)}
-                disabled={locked}
-              >
-                <Receipt /> Витрата
-              </Button>
-              <Button size="lg" variant="outline" onClick={() => setUsing(true)} disabled={locked}>
-                <Package /> Матеріали
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                onClick={() => setCompleting(true)}
-                disabled={locked || price === null}
-              >
-                <CheckCircle2 /> {completed ? 'Завершено' : 'Завершити'}
-              </Button>
-            </div>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              {archived
-                ? "Об'єкт в архіві: нових оплат і витрат немає."
-                : completed
-                  ? "Об'єкт завершено: можна змінити лише суму витрати чи кількість матеріалу або скасувати їх — різниця піде у виправлення поточного місяця."
-                  : price === null
-                    ? "Щоб завершити об'єкт, вкажіть вартість робіт."
-                    : 'Завершення фіксує фінальний прибуток назавжди.'}
-            </p>
             {completed && (
               <div id="object-corrections" className="scroll-mt-20">
                 <CorrectionsSection o={o} />
@@ -420,17 +428,11 @@ export function ObjectPage() {
         </div>
       )}
 
-      {tab === 'estimate' && <EstimateTab o={o} clientName={c?.name ?? ''} />}
-      {tab === 'materials' && (
-        <ObjectMaterialsSection objectId={o.id} objectAddress={o.address} disabled={locked} />
-      )}
-      {tab === 'expenses' && <ObjectExpensesSection objectId={o.id} disabled={locked} />}
+      {tab === 'expenses' && <CostsTab o={o} summary={summary} />}
       {tab === 'payments' && <PaymentsSection objectId={o.id} disabled={archived} />}
       {tab === 'photos' && <PhotosSection objectId={o.id} />}
 
       <ObjectFormSheet open={editing} onOpenChange={setEditing} object={o} />
-      <PaymentFormSheet open={paying} onOpenChange={setPaying} objectId={o.id} />
-      <ExpenseFormSheet open={spending} onOpenChange={setSpending} objectId={o.id} />
       <UsageFormSheet open={using} onOpenChange={setUsing} objectId={o.id} />
       <CompleteObjectDialog
         open={completing}

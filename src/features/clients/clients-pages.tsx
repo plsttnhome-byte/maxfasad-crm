@@ -7,6 +7,7 @@ import { SearchField, Segmented } from '@/components/shared/fields'
 import { Money } from '@/components/shared/money'
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
+import { backState, useBack } from '@/lib/back'
 import { phoneKey } from '@/lib/calc/dedup'
 import { errorMessage } from '@/lib/errors'
 import { toKopecks } from '@/lib/money'
@@ -87,6 +88,7 @@ export function ClientsPage() {
                 <ListRow
                   key={c.id}
                   to={`/clients/${c.id}`}
+                  state={backState('Клієнти')}
                   title={c.name}
                   subtitle={
                     [c.phone, active ? `об'єктів у роботі: ${active}` : '']
@@ -133,6 +135,7 @@ export function ClientPage() {
   const [editing, setEditing] = useState(false)
   const [addingObject, setAddingObject] = useState(false)
   const navigate = useNavigate()
+  const back = useBack({ to: '/clients', label: 'Клієнти' })
 
   const own = useMemo(
     () => (objects.data ?? []).filter((o) => o.client_id === id),
@@ -182,7 +185,7 @@ export function ClientPage() {
       <PageHeader
         title={c.name}
         eyebrow={c.archived_at ? 'Клієнт · в архіві' : 'Клієнт'}
-        back={{ to: '/clients', label: 'Клієнти' }}
+        back={back}
         actions={
           <Button
             variant="outline"
@@ -228,6 +231,7 @@ export function ClientPage() {
                 <ListRow
                   key={o.id}
                   to={`/objects/${o.id}`}
+                  state={backState(c.name)}
                   icon={Building2}
                   title={o.address}
                   subtitle={o.status_name ?? undefined}

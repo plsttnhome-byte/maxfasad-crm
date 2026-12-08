@@ -5,8 +5,9 @@
  *
  *   ГРОШІ    надійшло = оплати + продажі;  витрачено = закупівлі + витрати
  *   СКЛАД    на кінець = поточна вартість складу − рух складу після кінця періоду;
- *            на початок = на кінець − (закуплено − на об'єкти − продано за період)
+ *            на початок = на кінець − (закуплено − на об'єкти − продано ± коригування за період)
  *   ПРИБУТОК бізнес = з робіт (завершення) + з продажів + виправлення − загальні витрати
+ *            − списання складу («Списати зі складу»)
  *   МАРЖА    робіт = з робіт ÷ вартість робіт завершених; продажів = з продажів ÷ отримано;
  *            бізнесу = прибуток бізнесу ÷ (вартість робіт завершених + отримано за продажі)
  */
@@ -14,7 +15,7 @@ import { toKopecks } from '@/lib/money'
 import { marginPercent } from './layers'
 
 export type OpKind =
-  'payment' | 'sale' | 'purchase' | 'expense' | 'usage' | 'completion' | 'correction'
+  'payment' | 'sale' | 'purchase' | 'expense' | 'usage' | 'completion' | 'correction' | 'adjustment'
 
 export const OP_KINDS: OpKind[] = [
   'payment',
@@ -24,6 +25,7 @@ export const OP_KINDS: OpKind[] = [
   'usage',
   'completion',
   'correction',
+  'adjustment',
 ]
 
 /** Рядок `v_operations` так, як його віддає база (усі поля можуть бути null). */
@@ -56,6 +58,8 @@ export type OperationRow = {
   source_id: string | null
   old_value: number | null
   new_value: number | null
+  /** Списання зі складу: − вартість за собівартістю (старі перерахунки — скасовані); 0 в інших рядках. */
+  stock_adjust: number | null
 }
 
 export type Op = {
@@ -87,6 +91,7 @@ export type Op = {
   sourceId: string | null
   oldValue: number | null
   newValue: number | null
+  stockAdjust: number
 }
 
 export function toOp(r: OperationRow): Op {
@@ -119,6 +124,7 @@ export function toOp(r: OperationRow): Op {
     sourceId: r.source_id,
     oldValue: r.old_value === null ? null : toKopecks(r.old_value),
     newValue: r.new_value === null ? null : toKopecks(r.new_value),
+    stockAdjust: toKopecks(r.stock_adjust),
   }
 }
 
@@ -185,7 +191,15 @@ export type Overview = {
     expenses: number
     net: number
   }
-  stock: { start: number; bought: number; toObjects: number; sold: number; end: number }
+  stock: {
+    start: number
+    bought: number
+    toObjects: number
+    sold: number
+    /** Списання зі складу за період (від'ємне число або 0). */
+    adjusted: number
+    end: number
+  }
   profit: {
     works: number
     worksRevenue: number
@@ -193,6 +207,8 @@ export type Overview = {
     salesRevenue: number
     corrections: number
     generalExpenses: number
+    /** Списання складу (від'ємне число або 0). */
+    writeOffs: number
     business: number
     marginWorks: number | null
     marginSales: number | null
@@ -201,7 +217,7 @@ export type Overview = {
 }
 
 const sum = (ops: readonly Op[], f: (o: Op) => number) => ops.reduce((s, o) => s + f(o), 0)
-const stockNet = (o: Op) => o.stockIn - o.stockOutObjects - o.stockOutSales
+const stockNet = (o: Op) => o.stockIn - o.stockOutObjects - o.stockOutSales + o.stockAdjust
 
 /**
  * Показники періоду. `ops` — рядки щонайменше від початку періоду до сьогодні (для складу);
@@ -224,8 +240,9 @@ export function overview(ops: readonly Op[], p: Period, stockNow: number): Overv
   const bought = sum(cur, (o) => o.stockIn)
   const toObjects = sum(cur, (o) => o.stockOutObjects)
   const sold = sum(cur, (o) => o.stockOutSales)
+  const adjusted = sum(cur, (o) => o.stockAdjust)
   const end = stockNow - after
-  const start = end - (bought - toObjects - sold)
+  const start = end - (bought - toObjects - sold + adjusted)
 
   const works = sum(by('completion'), (o) => o.profit)
   const worksRevenue = sum(by('completion'), (o) => o.revenue)
@@ -236,6 +253,7 @@ export function overview(ops: readonly Op[], p: Period, stockNow: number): Overv
     by('expense').filter((o) => o.objectId === null),
     (o) => o.moneyOut,
   )
+  const writeOffs = sum(by('adjustment'), (o) => o.profit)
   const business = sum(cur, (o) => o.profit)
 
   return {
@@ -248,7 +266,7 @@ export function overview(ops: readonly Op[], p: Period, stockNow: number): Overv
       expenses,
       net: payments + sales - purchases - expenses,
     },
-    stock: { start, bought, toObjects, sold, end },
+    stock: { start, bought, toObjects, sold, adjusted, end },
     profit: {
       works,
       worksRevenue,
@@ -256,6 +274,7 @@ export function overview(ops: readonly Op[], p: Period, stockNow: number): Overv
       salesRevenue,
       corrections,
       generalExpenses,
+      writeOffs,
       business,
       marginWorks: marginPercent(works, worksRevenue),
       marginSales: marginPercent(salesProfit, salesRevenue),
@@ -278,7 +297,13 @@ export function change(cur: number, prev: number): { amount: number; percent: nu
 
 /** Що саме показує панель деталей: фільтр рядків і яку суму брати з кожного. */
 export type Measure =
-  'moneyIn' | 'moneyOut' | 'stockIn' | 'stockOutObjects' | 'stockOutSales' | 'profit'
+  | 'moneyIn'
+  | 'moneyOut'
+  | 'stockIn'
+  | 'stockOutObjects'
+  | 'stockOutSales'
+  | 'stockAdjust'
+  | 'profit'
 
 export type DetailFilter = {
   kinds?: OpKind[]
@@ -287,6 +312,8 @@ export type DetailFilter = {
   objectId?: string
   /** Лише витрати без об'єкта. */
   generalOnly?: boolean
+  /** Лише рядки з об'єктом (витрати на об'єкти). */
+  objectOnly?: boolean
   measure: Measure
 }
 
@@ -306,6 +333,7 @@ export function detailRows(
         (f.itemId === undefined || o.itemId === f.itemId) &&
         (f.objectId === undefined || o.objectId === f.objectId) &&
         (!f.generalOnly || o.objectId === null) &&
+        (!f.objectOnly || o.objectId !== null) &&
         o[f.measure] !== 0,
     )
     .sort(byNewest)
@@ -349,6 +377,63 @@ export function outflowGroups(ops: readonly Op[], p: Period): { groups: Group[];
     map.set(key, g)
   }
   return { groups: withShares([...map.values()], total), total }
+}
+
+export type SpendGroup = Group & {
+  key: 'purchases' | 'objectExpenses' | 'generalExpenses'
+  /** Категорії всередині групи (від більшої суми); для закупівель — порожньо. Σ = total. */
+  categories: { name: string; total: number }[]
+}
+
+/**
+ * «Куди пішли» трьома групами: матеріали на склад (закупівлі), витрати на об'єкти, загальні
+ * витрати (без об'єкта). Ті самі рядки, що в `outflowGroups`, лише інше групування: Σ = витрачено.
+ */
+export function spendGroups(
+  ops: readonly Op[],
+  p: Period,
+): { groups: SpendGroup[]; total: number } {
+  const cur = ops.filter((o) => !o.cancelled && inPeriod(o, p) && o.moneyOut !== 0)
+  const total = sum(cur, (o) => o.moneyOut)
+  const defs: Omit<SpendGroup, 'total' | 'share' | 'categories'>[] = [
+    {
+      key: 'purchases',
+      label: 'Матеріали на склад',
+      filter: { kinds: ['purchase'], measure: 'moneyOut' },
+    },
+    {
+      key: 'objectExpenses',
+      label: "Витрати на об'єкти",
+      filter: { kinds: ['expense'], objectOnly: true, measure: 'moneyOut' },
+    },
+    {
+      key: 'generalExpenses',
+      label: 'Загальні витрати',
+      filter: { kinds: ['expense'], generalOnly: true, measure: 'moneyOut' },
+    },
+  ]
+  const groups = defs
+    .map((d) => {
+      const { rows, total: g } = detailRows(ops, p, d.filter)
+      const byCat = new Map<string, { name: string; total: number }>()
+      if (d.key !== 'purchases')
+        for (const o of rows) {
+          const k = o.categoryKey ?? 'other'
+          const c = byCat.get(k) ?? { name: (o.categoryName ?? '').trim() || 'Інше', total: 0 }
+          c.total += o.moneyOut
+          byCat.set(k, c)
+        }
+      return {
+        ...d,
+        total: g,
+        share: total > 0 ? g / total : 0,
+        categories: [...byCat.values()].sort(
+          (x, y) => y.total - x.total || x.name.localeCompare(y.name, 'uk'),
+        ),
+      }
+    })
+    .filter((g) => g.total !== 0)
+  return { groups, total }
 }
 
 /** Закупівлі за товарами (усередині групи «Закупівлі матеріалів»). */

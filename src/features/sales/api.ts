@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useConfirmStockChange } from '@/components/shared/stock-effects-context'
 import type { Tables } from '@/lib/database.types'
 import { toKopecks } from '@/lib/money'
 import { db } from '@/lib/supabase'
@@ -124,9 +125,10 @@ function useInvalidateSales() {
 /** Створити або змінити продаж разом з рядками (база рахує розподіл і собівартість). */
 export function useSaveSale() {
   const invalidate = useInvalidateSales()
+  const confirm = useConfirmStockChange()
   return useMutation({
     mutationFn: async (r: SaleRequest) => {
-      const { error } = await db().rpc('save_sale', {
+      const args = {
         p_id: r.id,
         p_is_new: r.isNew,
         p_date: r.date,
@@ -135,7 +137,9 @@ export function useSaveSale() {
         p_amount_received: r.amount_received as unknown as number,
         p_comment: r.comment,
         p_lines: r.lines,
-      })
+      }
+      await confirm('save_sale', args)
+      const { error } = await db().rpc('save_sale', args)
       if (error) throw error
       return r.id
     },
@@ -145,9 +149,12 @@ export function useSaveSale() {
 
 export function useCancelSale() {
   const invalidate = useInvalidateSales()
+  const confirm = useConfirmStockChange()
   return useMutation({
     mutationFn: async ({ id, reason }: { id: string; reason: string }) => {
-      const { error } = await db().rpc('cancel_sale', { p_id: id, p_reason: reason.trim() })
+      const args = { p_id: id, p_reason: reason.trim() }
+      await confirm('cancel_sale', args)
+      const { error } = await db().rpc('cancel_sale', args)
       if (error) throw error
     },
     onSettled: invalidate,

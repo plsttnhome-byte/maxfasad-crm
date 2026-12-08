@@ -21,7 +21,8 @@ import { useIsDesktop } from '@/lib/use-media-query'
 
 /**
  * Форма додавання / зміни: шторка знизу на телефоні, бічна панель праворуч на комп'ютері.
- * Кнопки внизу закріплені й завжди видні.
+ * Кнопки внизу закріплені й завжди видні. `error` — чому не збереглося: показується одразу над
+ * кнопками (його видно без прокрутки, як у формі списання), лише в цьому одному місці.
  */
 export function FormSheet({
   open,
@@ -30,6 +31,7 @@ export function FormSheet({
   description,
   children,
   footer,
+  error,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -37,6 +39,7 @@ export function FormSheet({
   description?: string
   children: ReactNode
   footer: ReactNode
+  error?: string | null
 }) {
   const desktop = useIsDesktop()
   return (
@@ -61,6 +64,14 @@ export function FormSheet({
           {children}
         </div>
         <div className="grid grid-cols-2 gap-2 border-t bg-card px-5 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+          {error && (
+            <p
+              role="alert"
+              className="col-span-2 rounded-lg bg-destructive/10 px-3 py-2 text-sm break-words text-destructive"
+            >
+              {error}
+            </p>
+          )}
           {footer}
         </div>
       </SheetContent>
@@ -198,6 +209,7 @@ export function ConfirmDialog({
   pending,
   onConfirm,
   children,
+  consequenceLabel = 'Що зміниться:',
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -209,19 +221,22 @@ export function ConfirmDialog({
   pending?: boolean
   onConfirm: () => void
   children?: ReactNode
+  /** Підпис перед поясненням; для «чому не можна» — «Чому:». */
+  consequenceLabel?: string
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 rounded-2xl p-5 sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-2xl p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="font-display text-lg font-semibold">{title}</DialogTitle>
           <DialogDescription className="text-sm text-foreground">
-            <span className="font-semibold">Що зміниться: </span>
+            <span className="font-semibold">{consequenceLabel} </span>
             {consequence}
           </DialogDescription>
         </DialogHeader>
         {children}
-        <DialogFooter className="-mx-5 -mb-5 grid grid-cols-2 gap-2 rounded-b-2xl px-5 sm:flex">
+        {/* вузький екран — кнопки одна під одною, щоб довгі підписи («Скасувати закупівлю») не обрізались */}
+        <DialogFooter className="-mx-5 -mb-5 grid grid-cols-1 gap-2 rounded-b-2xl px-5 sm:flex">
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>
             {cancelLabel}
           </Button>

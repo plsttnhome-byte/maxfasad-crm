@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom'
 import { kyivDateOf } from '@/lib/calc/corrections'
-import { formatDate, formatMoney, formatQty, todayKyiv } from '@/lib/format'
+import { formatDate, formatMoneyExact, formatPrice, formatQty, todayKyiv } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useCompanySettings } from '../settings/api'
 import type { EstimateLine } from './api'
@@ -52,8 +52,8 @@ export function EstimatePrint({
               <td className="py-1.5 pr-2">{l.name}</td>
               <td className="py-1.5 pr-2">{l.unit}</td>
               <td className="num py-1.5 pr-2 text-right">{formatQty(l.qty)}</td>
-              <td className="num py-1.5 pr-2 text-right">{formatMoney(toKopecks(l.price))}</td>
-              <td className="num py-1.5 text-right">{formatMoney(toKopecks(l.amount))}</td>
+              <td className="num py-1.5 pr-2 text-right">{formatPrice(l.price)}</td>
+              <td className="num py-1.5 text-right">{formatMoneyExact(toKopecks(l.amount))}</td>
             </tr>
           ))}
         </tbody>
@@ -62,7 +62,7 @@ export function EstimatePrint({
             <td colSpan={5} className="py-2 pr-2 text-right">
               Разом
             </td>
-            <td className="num py-2 text-right">{formatMoney(total)}</td>
+            <td className="num py-2 text-right">{formatMoneyExact(total)}</td>
           </tr>
         </tfoot>
       </table>

@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input'
 import { errorMessage } from '@/lib/errors'
 import { parseMoney, todayKyiv } from '@/lib/format'
 import { kopecksToInput, toHryvnias, toKopecks } from '@/lib/money'
-import { objectState, useObjectSummaries } from '../objects/api'
+import { objectState, useObjectSummaries, objectLabel } from '../objects/api'
 import { type Payment, useSavePayment } from './api'
 
 const schema = z.object({
@@ -103,6 +103,7 @@ export function PaymentFormSheet({
   const { errors, isSubmitting } = form.formState
   return (
     <FormSheet
+      error={errors.root?.message}
       open={open}
       onOpenChange={onOpenChange}
       title={payment ? 'Змінити оплату' : 'Оплата від клієнта'}
@@ -153,7 +154,7 @@ export function PaymentFormSheet({
               </option>
               {choices.map((o) => (
                 <option key={o.id} value={o.id ?? ''}>
-                  {o.address} · {o.client_name}
+                  {objectLabel(o)}
                   {o.completed_at ? ' (завершено)' : ''}
                 </option>
               ))}
@@ -206,12 +207,6 @@ export function PaymentFormSheet({
         {summary && after === null && (
           <p className="text-[13px] text-muted-foreground">
             Вартість робіт ще не вказана — «залишилось отримати» порахується, коли її додати.
-          </p>
-        )}
-
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.message}
           </p>
         )}
       </form>

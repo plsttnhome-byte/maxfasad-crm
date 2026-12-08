@@ -4,6 +4,7 @@ import { StatusPill } from '@/components/shared/blocks'
 import { SearchField } from '@/components/shared/fields'
 import { Money } from '@/components/shared/money'
 import { ErrorState, ListSkeleton } from '@/components/shared/page'
+import { CancelledBlock, PagedRows } from '@/components/shared/paged-history'
 import { type Column, ResponsiveTable } from '@/components/shared/responsive-table'
 import { Button } from '@/components/ui/button'
 import { errorMessage } from '@/lib/errors'
@@ -29,7 +30,6 @@ function SalesList({
   hideBuyer?: boolean
 }) {
   const [opened, setOpened] = useState<string | null>(null)
-  const [showCancelled, setShowCancelled] = useState(false)
   const [search, setSearch] = useState('')
 
   const all = query.data ?? []
@@ -41,8 +41,9 @@ function SalesList({
         t.toLowerCase().includes(q),
       ),
   )
-  const cancelledCount = found.filter((s) => s.cancelled_at).length
-  const visible = showCancelled ? found : found.filter((s) => !s.cancelled_at)
+  const active = found.filter((s) => !s.cancelled_at)
+  const cancelled = found.filter((s) => s.cancelled_at)
+  const resetKey = q
 
   const columns: Column<Sale>[] = [
     { key: 'date', header: 'Дата', cell: (s) => formatDate(s.date) },
@@ -78,6 +79,52 @@ function SalesList({
     },
   ]
 
+  const card = (s: Sale) => {
+    const t = saleTotals(s)
+    // Без обрізання: покупець і товари переносяться, сума — праворуч у першому рядку
+    return (
+      <button
+        type="button"
+        onClick={() => setOpened(s.id)}
+        className="flex w-full min-w-0 gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60"
+      >
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
+          <ShoppingCart className="size-5" />
+        </span>
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          {/* Ім'я не ламається: якщо разом із сумою не вміщається — сума переходить
+                        на наступний рядок і вирівнюється праворуч (шрифт не зменшуємо) */}
+          <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+            <span className="min-w-0 text-[15px] font-semibold break-words">
+              {hideBuyer ? formatDate(s.date) : saleBuyer(s)}
+            </span>
+            <Money
+              value={t.received}
+              size="sm"
+              className={
+                s.cancelled_at
+                  ? 'ml-auto shrink-0 text-muted-foreground line-through'
+                  : 'ml-auto shrink-0'
+              }
+            />
+          </span>
+          <span className="text-[13px] break-words text-muted-foreground">
+            {[hideBuyer ? '' : formatDate(s.date), saleItemsSummary(s, formatQty)]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          {s.cancelled_at ? (
+            <StatusPill tone="muted">Скасовано</StatusPill>
+          ) : (
+            <span className="text-xs text-muted-foreground">
+              прибуток <Money value={t.profit} size="sm" tone="auto" className="text-xs" />
+            </span>
+          )}
+        </span>
+      </button>
+    )
+  }
+
   return (
     <div className="grid gap-3">
       {all.length > 3 && (
@@ -94,74 +141,42 @@ function SalesList({
       )}
       {!query.isPending &&
         !query.isError &&
-        (visible.length > 0 ? (
-          <ResponsiveTable
-            label="Продажі"
-            rows={visible}
-            columns={columns}
-            rowKey={(s) => s.id}
-            onRowClick={(s) => setOpened(s.id)}
-            card={(s) => {
-              const t = saleTotals(s)
-              // Без обрізання: покупець і товари переносяться, сума — праворуч у першому рядку
-              return (
-                <button
-                  type="button"
-                  onClick={() => setOpened(s.id)}
-                  className="flex w-full min-w-0 gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60"
-                >
-                  <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
-                    <ShoppingCart className="size-5" />
-                  </span>
-                  <span className="grid min-w-0 flex-1 gap-0.5">
-                    {/* Ім'я не ламається: якщо разом із сумою не вміщається — сума переходить
-                        на наступний рядок і вирівнюється праворуч (шрифт не зменшуємо) */}
-                    <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-                      <span className="min-w-0 text-[15px] font-semibold break-words">
-                        {hideBuyer ? formatDate(s.date) : saleBuyer(s)}
-                      </span>
-                      <Money
-                        value={t.received}
-                        size="sm"
-                        className={
-                          s.cancelled_at
-                            ? 'ml-auto shrink-0 text-muted-foreground line-through'
-                            : 'ml-auto shrink-0'
-                        }
-                      />
-                    </span>
-                    <span className="text-[13px] break-words text-muted-foreground">
-                      {[hideBuyer ? '' : formatDate(s.date), saleItemsSummary(s, formatQty)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                    {s.cancelled_at ? (
-                      <StatusPill tone="muted">Скасовано</StatusPill>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        прибуток{' '}
-                        <Money value={t.profit} size="sm" tone="auto" className="text-xs" />
-                      </span>
-                    )}
-                  </span>
-                </button>
-              )
-            }}
-          />
+        (found.length > 0 ? (
+          <PagedRows
+            rows={active}
+            resetKey={resetKey}
+            empty={
+              <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
+                Активних продажів немає.
+              </p>
+            }
+          >
+            {(list) => (
+              <ResponsiveTable
+                label="Продажі"
+                rows={list}
+                columns={columns}
+                rowKey={(s) => s.id}
+                onRowClick={(s) => setOpened(s.id)}
+                card={card}
+              />
+            )}
+          </PagedRows>
         ) : (
           <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">
             {search ? 'Нічого не знайдено.' : empty}
           </p>
         ))}
-      {cancelledCount > 0 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          onClick={() => setShowCancelled((v) => !v)}
-        >
-          {showCancelled ? 'Сховати скасовані' : `Показати скасовані (${cancelledCount})`}
-        </Button>
+      {!query.isPending && !query.isError && (
+        <CancelledBlock rows={cancelled} resetKey={resetKey}>
+          {(list) => (
+            <div className="divide-y">
+              {list.map((s) => (
+                <div key={s.id}>{card(s)}</div>
+              ))}
+            </div>
+          )}
+        </CancelledBlock>
       )}
       <SaleSheet saleId={opened} onClose={() => setOpened(null)} />
     </div>

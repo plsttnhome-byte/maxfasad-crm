@@ -4,7 +4,7 @@
 -- and the stock line «start + bought − to objects − sold = end» from the same rows.
 -- Checked against two independent calculations after every edit / cancellation of old records:
 --     (B) Σ stock movement of v_operations rows dated ≤ end;
---     (C) a weighted-average replay written here from the base tables only (purchases.qty × unit_cost,
+--     (C) a FIFO replay written here from the base tables only (purchases.qty × unit_cost,
 --         usages.qty, sale_items.qty; dates, «receipts first», seq) — it never reads stored costs,
 --         items cache or recost_item.
 -- Rule (plan v15, section 4): a change or cancellation counts at the business date of the record,
@@ -24,14 +24,19 @@ begin
   end if;
 end $$;
 
-/** (C) Replay of the weighted average up to the end of day d, from base tables only. */
+/**
+ * (C) FIFO replay up to the end of day d, from base tables only: a queue of batches (qty, value);
+ * an outflow takes the oldest batch first, part of a batch at its remaining value per unit
+ * (rounded to kopecks), the last units of a batch take all of its remaining value.
+ */
 create function pg_temp.replay(d date) returns numeric
 language plpgsql as $$
 declare
-  it record; r record; q numeric; v numeric; c numeric; total numeric := 0;
+  it record; r record; bq numeric[]; bv numeric[]; i int; need numeric; take numeric; c numeric;
+  total numeric := 0;
 begin
   for it in select id from public.items loop
-    q := 0; v := 0;
+    bq := '{}'; bv := '{}';
     for r in
       select 0 as ord, p.date, p.seq, p.qty, round(p.qty * p.unit_cost, 2) as val
         from public.purchases p where p.item_id = it.id and p.cancelled_at is null and p.date <= d
@@ -44,13 +49,21 @@ begin
       order by date, ord, seq
     loop
       if r.ord = 0 then
-        q := q + r.qty; v := v + r.val;
+        bq := bq || r.qty; bv := bv || r.val;
       else
-        c := case when r.qty = q then v else round(r.qty * v / q, 2) end;
-        q := q - r.qty; v := v - c;
+        need := r.qty;
+        i := 1;
+        while need > 0 loop
+          if bq[i] > 0 then
+            take := least(need, bq[i]);
+            c := case when take = bq[i] then bv[i] else round(take * bv[i] / bq[i], 2) end;
+            bq[i] := bq[i] - take; bv[i] := bv[i] - c; need := need - take;
+          end if;
+          i := i + 1;
+        end loop;
       end if;
     end loop;
-    total := total + v;
+    total := total + coalesce((select sum(x) from unnest(bv) x), 0);
   end loop;
   return total;
 end $$;

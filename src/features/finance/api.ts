@@ -15,8 +15,8 @@ import { useItems } from '../stock/api'
  */
 export const financeKeys = {
   ops: (from: string, to: string) => ['finance', 'ops', from, to] as const,
-  recent: (limit: number) => ['finance', 'recent', limit] as const,
   record: (kind: string, id: string) => ['finance', 'record', kind, id] as const,
+  completed: (ids: readonly string[]) => ['finance', 'completed', ...ids] as const,
 }
 
 /** Ключ рядка v_operations: id унікальний у межах типу. */
@@ -46,23 +46,6 @@ export function useOperations(from: string, to: string) {
         operationKey,
       )
       return rows.map(toOp)
-    },
-  })
-}
-
-/** Останні операції за моментом запису (Головна). */
-export function useRecentOperations(limit: number) {
-  return useQuery({
-    queryKey: financeKeys.recent(limit),
-    queryFn: async (): Promise<Op[]> => {
-      const { data, error } = await db()
-        .from('v_operations')
-        .select('*')
-        .in('kind', ['payment', 'sale', 'purchase', 'expense', 'usage'])
-        .order('happened_at', { ascending: false })
-        .limit(limit)
-      if (error) throw error
-      return data.map(toOp)
     },
   })
 }
@@ -122,6 +105,38 @@ export function useOperationRecord(op: Op | null) {
         .single()
       if (error) throw error
       return { kind: 'stock', row: data }
+    },
+  })
+}
+
+/** Зафіксовані підсумки завершеного об'єкта (копійки) — для деталізації «Роботи на об'єктах». */
+export type CompletedCosts = { price: number; materials: number; expenses: number; profit: number }
+
+/**
+ * Підсумки `final_*` завершених об'єктів (лише читання): ціна → матеріали → витрати → прибуток.
+ * Ті самі значення, що й у картці об'єкта після завершення.
+ */
+export function useCompletedCosts(ids: readonly string[], enabled: boolean) {
+  return useQuery({
+    queryKey: financeKeys.completed(ids),
+    enabled: enabled && ids.length > 0,
+    queryFn: async (): Promise<Map<string, CompletedCosts>> => {
+      const { data, error } = await db()
+        .from('objects')
+        .select('id, final_price, final_materials_cost, final_expenses_cost, final_profit')
+        .in('id', [...ids])
+      if (error) throw error
+      return new Map(
+        (data ?? []).map((o) => [
+          o.id,
+          {
+            price: toKopecks(o.final_price),
+            materials: toKopecks(o.final_materials_cost),
+            expenses: toKopecks(o.final_expenses_cost),
+            profit: toKopecks(o.final_profit),
+          },
+        ]),
+      )
     },
   })
 }

@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatPercent } from '@/lib/calc/layers'
 import { saleMargin } from '@/lib/calc/sale'
-import { estimateCostKopecks, lineTotalKopecks, shortageQty } from '@/lib/calc/stock'
-import { errorMessage } from '@/lib/errors'
+import { lineTotalKopecks, shortageQty } from '@/lib/calc/stock'
+import { errorMessage, stockErrorHint } from '@/lib/errors'
 import {
   decimalToInput,
   formatMoney,
@@ -19,9 +19,12 @@ import {
   todayKyiv,
 } from '@/lib/format'
 import { kopecksToInput, toHryvnias, toKopecks } from '@/lib/money'
+import { sameValue, useSettled } from '@/lib/use-settled'
 import { ClientFormSheet } from '../clients/client-form'
 import { useClients } from '../clients/api'
-import { type Item, useItems } from '../stock/api'
+import { CostBreakdown } from '../stock/adjustment-calc'
+import { toCalcLines } from '../stock/adjustments'
+import { type Item, type SalePreviewArgs, useItems, useSalePreview } from '../stock/api'
 import { PurchaseFormSheet } from '../stock/purchase-form'
 import { activeLines, type Sale, useLastSalePrices, useSaveSale } from './api'
 
@@ -132,14 +135,40 @@ export function SaleFormSheet({
     const listAmount = qtyOk && price !== null ? lineTotalKopecks(qty, price) : 0
     const available = Number(item?.stock_qty ?? 0) + (originalQty.get(l.item_id) ?? 0)
     const shortage = item && qtyOk ? shortageQty(qty, available) : 0
-    const cost = item && qtyOk ? estimateCostKopecks(qty, item.avg_cost) : 0
-    return { item, qty, price, qtyOk, listAmount, available, shortage, cost }
+    return { item, qty, price, qtyOk, listAmount, available, shortage }
   })
   const listTotal = calc.reduce((s, c) => s + c.listAmount, 0)
   const receivedK = receivedTouched ? parseMoney(received) : listTotal
   const receivedText = receivedTouched ? received : listTotal ? kopecksToInput(listTotal) : ''
-  const costTotal = calc.reduce((s, c) => s + c.cost, 0)
-  const profit = receivedK === null ? null : receivedK - costTotal
+  // Точна собівартість за FIFO на дату продажу — від бази (та сама функція, що й під час збереження,
+  // у транзакції, яку база відкочує). Поки її немає — жодної середньої чи приблизної суми.
+  const allLinesOk =
+    lines.length > 0 &&
+    calc.every(
+      (c, i) => Boolean(lines[i]?.item_id) && c.qtyOk && c.price !== null && c.shortage === 0,
+    )
+  const previewArgs: SalePreviewArgs | null =
+    open && allLinesOk && date
+      ? {
+          id: saleId,
+          is_new: !sale,
+          date,
+          lines: lines.map((l, i) => ({
+            item_id: l.item_id,
+            qty: calc[i]?.qty ?? '0',
+            list_price: calc[i]?.price ?? '0',
+          })),
+        }
+      : null
+  const settledArgs = useSettled(previewArgs, 300)
+  const settled = previewArgs !== null && sameValue(settledArgs, previewArgs)
+  const exact = useSalePreview(settled ? previewArgs : null)
+  const exactData = settled ? exact.data : undefined
+  const exactError =
+    settled && exact.isError ? stockErrorHint(errorMessage(exact.error), 'sale') : null
+  const exactByItem = new Map((exactData?.items ?? []).map((x) => [x.item_id, x]))
+  const costTotal = exactData ? toKopecks(exactData.total) : null
+  const profit = receivedK === null || costTotal === null ? null : receivedK - costTotal
   const diff = receivedK === null ? 0 : receivedK - listTotal
   const usedItems = new Set(lines.map((l) => l.item_id).filter(Boolean))
   const anyShortage = calc.some((c) => c.shortage > 0)
@@ -198,7 +227,7 @@ export function SaleFormSheet({
           if (addAnother) resetForNext()
           else onOpenChange(false)
         },
-        onError: (e) => setError(errorMessage(e)),
+        onError: (e) => setError(stockErrorHint(errorMessage(e), 'sale')),
       },
     )
   }
@@ -210,6 +239,7 @@ export function SaleFormSheet({
   return (
     <>
       <FormSheet
+        error={error}
         open={open && !creatingClient && !buyingFor}
         onOpenChange={onOpenChange}
         title={sale ? 'Змінити продаж' : 'Продаж'}
@@ -316,6 +346,24 @@ export function SaleFormSheet({
                       Сума <Money value={c.listAmount} size="sm" className="text-foreground" />
                     </span>
                   </div>
+                  {exactByItem.get(l.item_id) && (
+                    <div
+                      aria-label={`Собівартість: товар ${i + 1}`}
+                      role="group"
+                      className="grid min-w-0 gap-1 rounded-lg bg-muted/60 px-2.5 py-2 text-[13px]"
+                    >
+                      <span className="flex items-baseline justify-between gap-3 font-semibold">
+                        Собівартість — за найстарішими закупівлями
+                        <Money value={toKopecks(exactByItem.get(l.item_id)!.cost)} size="sm" />
+                      </span>
+                      <div className="text-muted-foreground">
+                        <CostBreakdown
+                          lines={toCalcLines(exactByItem.get(l.item_id)!.lines)}
+                          unit={unit}
+                        />
+                      </div>
+                    </div>
+                  )}
                   {c.shortage > 0 && c.qty && (
                     <div className="grid gap-2 rounded-lg bg-ochre-soft p-2.5 text-[13px] text-ochre-ink">
                       <span className="flex items-center gap-2 font-semibold">
@@ -397,10 +445,18 @@ export function SaleFormSheet({
             )}
           </div>
 
-          {profit !== null && listTotal > 0 && (
+          {previewArgs && listTotal > 0 && profit === null && (
+            <p
+              role={exactError ? 'alert' : undefined}
+              className={`rounded-xl bg-muted/70 p-3.5 text-[13px] ${exactError ? 'text-destructive' : 'text-muted-foreground'}`}
+            >
+              {exactError ?? 'Рахуємо собівартість…'}
+            </p>
+          )}
+          {profit !== null && costTotal !== null && listTotal > 0 && (
             <div className="grid gap-1.5 rounded-xl bg-muted/70 p-3.5 text-[13px]">
               <div className="flex justify-between gap-3">
-                <span>Собівартість (приблизно)</span>
+                <span>Собівартість</span>
                 <Money value={costTotal} size="sm" className="font-normal" />
               </div>
               <div className="flex justify-between gap-3 font-semibold">
@@ -489,12 +545,6 @@ export function SaleFormSheet({
           <p className="text-xs text-muted-foreground">
             Продаж — лише оплачений: «Фактично отримано» йде в «надійшло грошей» у день продажу.
           </p>
-
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
         </form>
       </FormSheet>
 

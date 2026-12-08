@@ -72,6 +72,48 @@ export function useDictionaryMutations(table: DictTable) {
   return { create, update, reorder }
 }
 
+/**
+ * Де використовується категорія витрат: витрати (зокрема скасовані — вони в історії) і рядки
+ * кошторисів. Лише лічильники (head-запити), без завантаження самих записів.
+ */
+export function useCategoryUsage(categoryId: string | null) {
+  return useQuery({
+    queryKey: ['dict', 'category-usage', categoryId ?? ''],
+    enabled: Boolean(categoryId),
+    staleTime: 0,
+    queryFn: async (): Promise<{ expenses: number; estimateLines: number }> => {
+      const [e, l] = await Promise.all([
+        db()
+          .from('expenses')
+          .select('id', { count: 'exact', head: true })
+          .eq('category_id', categoryId ?? ''),
+        db()
+          .from('estimate_lines')
+          .select('id', { count: 'exact', head: true })
+          .eq('category_id', categoryId ?? ''),
+      ])
+      if (e.error) throw e.error
+      if (l.error) throw l.error
+      return { expenses: e.count ?? 0, estimateLines: l.count ?? 0 }
+    },
+  })
+}
+
+/**
+ * Видалити невикористану категорію витрат. Чи вона використовується, перевіряє база
+ * (витрати, кошториси, історія змін) — для використаної поверне помилку «лише сховати».
+ */
+export function useDeleteCategory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await db().from('expense_categories').delete().eq('id', id)
+      if (error) throw error
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: dictKey('expense_categories') }),
+  })
+}
+
 export type CompanySettings = Pick<Tables<'app_settings'>, 'company_name' | 'phone' | 'logo_path'>
 
 const companyKey = ['app-settings'] as const

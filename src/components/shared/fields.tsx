@@ -72,29 +72,47 @@ export function SearchField({
   onChange,
   placeholder,
   label,
+  compact = false,
+  autoFocus,
 }: {
   value: string
   onChange: (value: string) => void
   placeholder: string
   label: string
+  /** 36 px — у заголовку блоку (напр. історія товару). */
+  compact?: boolean
+  autoFocus?: boolean
 }) {
   return (
     <div className="relative">
-      <Search className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-muted-foreground" />
+      <Search
+        className={cn(
+          'pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted-foreground',
+          compact ? 'left-2.5 size-4' : 'left-3.5 size-[18px]',
+        )}
+      />
       <input
         type="search"
         aria-label={label}
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(control, 'h-12 pr-10 pl-10 [&::-webkit-search-cancel-button]:hidden')}
+        autoFocus={autoFocus}
+        className={cn(
+          control,
+          '[&::-webkit-search-cancel-button]:hidden',
+          compact ? 'h-9 pr-8 pl-8 text-sm' : 'h-12 pr-10 pl-10',
+        )}
       />
       {value && (
         <button
           type="button"
           aria-label="Очистити пошук"
           onClick={() => onChange('')}
-          className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground"
+          className={cn(
+            'absolute top-1/2 grid -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground',
+            compact ? 'right-0.5 size-8' : 'right-1.5 size-9',
+          )}
         >
           <X className="size-4" />
         </button>
@@ -137,6 +155,48 @@ export function Segmented<T extends string>({
         >
           {o.label}
           {o.count !== undefined && <span className="ml-1.5 opacity-60">{o.count}</span>}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Розділи сторінки (Товари / Історія) — один суцільний перемикач, щоб не
+ * плутати з фільтрами-«пігулками» (`Segmented`) усередині розділу.
+ */
+export function PageTabs<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (value: T) => void
+  label: string
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label={label}
+      className="grid w-full auto-cols-fr grid-flow-col gap-1 rounded-xl bg-muted p-1 md:w-fit md:min-w-96"
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="tab"
+          aria-selected={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            'h-10 min-w-0 truncate rounded-lg px-2 text-sm font-semibold transition-colors',
+            o.value === value
+              ? 'bg-card text-foreground shadow-sm ring-1 ring-border'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {o.label}
         </button>
       ))}
     </div>

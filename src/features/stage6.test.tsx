@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Expense } from './expenses/api'
 import { ExpenseFormSheet } from './expenses/expense-form'
 import type { ObjectRow, ObjectSummary } from './objects/api'
-import { CompleteObjectDialog, FinalResultSection } from './objects/completion'
+import { CompleteObjectDialog, CorrectionsSection, FinalResultSection } from './objects/completion'
 import type { StockRow } from './stock/api'
 import { UsageFormSheet } from './stock/usage-form'
 
@@ -44,6 +44,8 @@ const DATA: Record<string, unknown[]> = {
   expenses: [
     {
       id: 'e-tr',
+      date: '2026-11-10',
+      created_at: '2026-11-10T10:00:00Z',
       object_id: 'obj-c',
       category_id: 'cat-tr',
       category_name: '',
@@ -55,6 +57,8 @@ const DATA: Record<string, unknown[]> = {
   usages: [
     {
       id: 'u-1',
+      date: '2026-11-09',
+      created_at: '2026-11-09T10:00:00Z',
       object_id: 'obj-c',
       item_id: 'item-p',
       qty: 2,
@@ -126,6 +130,22 @@ const DATA: Record<string, unknown[]> = {
       new_value: 1100,
     },
   ],
+}
+
+/** Виправлення вартості робіт 100 000 → 90 000 (рядок v_operations з міграції 20261130153409). */
+const PRICE_ROW = {
+  ...(DATA.v_operations![0] as Record<string, unknown>),
+  id: 'h-price',
+  date: '2026-11-28',
+  happened_at: '2026-11-28T09:00:00+00:00',
+  category_id: null,
+  category_name: null,
+  title: 'user',
+  profit: -10000,
+  source_table: 'objects',
+  source_id: 'obj-c',
+  old_value: 100000,
+  new_value: 90000,
 }
 
 function table(name: string) {
@@ -211,6 +231,39 @@ describe("вікно завершення об'єкта", () => {
     )
   })
 
+  it('порядок: робота, оплати, матеріали ▾, інші витрати ▾, собівартість, прибуток', async () => {
+    wrap(
+      <CompleteObjectDialog
+        open
+        onOpenChange={() => {}}
+        o={activeObject}
+        summary={activeSummary}
+        materialsCount={1}
+        onAddMaterials={() => {}}
+      />,
+    )
+    const dialog = await screen.findByRole('dialog')
+    const text = dialog.textContent ?? ''
+    const order = [
+      'Вартість робіт',
+      'Отримано оплат',
+      'Залишилось отримати',
+      'Матеріали',
+      'Інші витрати',
+      'Собівартість',
+      'Фінальний прибуток',
+      'маржа',
+    ].map((s) => text.indexOf(s))
+    expect(order.every((i) => i >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(within(dialog).getByText(/^4\s750 грн$/)).toBeInTheDocument()
+    // обидва блоки згорнуті; розгортання — за категоріями
+    const other = within(dialog).getByText('Інші витрати').closest('details')!
+    expect(other).not.toHaveAttribute('open')
+    fireEvent.click(within(dialog).getByText('Інші витрати'))
+    expect(await within(other).findByText('Транспорт / паливо')).toBeInTheDocument()
+  })
+
   it('«Додати матеріали» веде до форми матеріалів', async () => {
     const onAdd = vi.fn()
     wrap(
@@ -249,6 +302,8 @@ describe("вікно завершення об'єкта", () => {
 describe("завершений об'єкт", () => {
   const completed = {
     id: 'obj-c',
+    price: 100000,
+    archived_at: null,
     completed_at: COMPLETED_AT,
     final_price: 100000,
     final_materials_cost: 1650,
@@ -256,13 +311,129 @@ describe("завершений об'єкт", () => {
     final_profit: 95250,
   } as unknown as ObjectRow
 
-  it('фінальний прибуток 🔒 і виправлення +850 з v_operations', async () => {
-    wrap(<FinalResultSection o={completed} />)
-    expect(screen.getAllByText(/95\s250 грн/).length).toBeGreaterThan(0)
-    expect(screen.getByText(/зафіксовано/)).toBeInTheDocument()
-    // +300 (транспорт) + 550 (перерахунок собівартості); рядок кількості не рахується
-    expect(await screen.findByText(/\+850 грн/)).toBeInTheDocument()
-    expect(screen.getByText(/· 2 ·/)).toBeInTheDocument()
+  it('дата завершення — київська, як у фінансах (опівніч і межа місяця)', () => {
+    const cases: [string, string][] = [
+      ['2026-11-30T21:59:59.999999+00:00', '30.11.2026'], // 23:59:59 за Києвом — ще листопад
+      ['2026-11-30T22:00:00.000001+00:00', '01.12.2026'], // 00:00 за Києвом — уже грудень
+      ['2026-10-31T22:30:00+00:00', '01.11.2026'], // за UTC ще 31.10, за Києвом 1.11
+      ['2026-10-24T21:30:00+00:00', '25.10.2026'], // літній час (UTC+3)
+    ]
+    for (const [at, shown] of cases) {
+      const { unmount } = wrap(<FinalResultSection o={{ ...completed, completed_at: at }} />)
+      expect(
+        screen.getByText(new RegExp(`завершено\\s+${shown.replace(/\./g, '\\.')}`)),
+      ).toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it('головне — актуальний прибуток (знімок + виправлення +850); знімок — нижче окремо', async () => {
+    wrap(<FinalResultSection o={completed} onShowCorrections={() => {}} />)
+    // 95 250 при завершенні + 300 (транспорт) + 550 (перерахунок собівартості) = 96 100
+    // перша (найбільша) сума картки — актуальний прибуток
+    expect((await screen.findAllByText(/^96\s100 грн$/))[0]).toHaveClass('text-[28px]')
+    expect(screen.getByText('При завершенні зафіксовано')).toBeInTheDocument()
+    expect(screen.getByText(/^95\s250 грн$/)).toBeInTheDocument()
+    expect(screen.getByText(/\+850 грн/)).toBeInTheDocument()
+    expect(screen.getByText('2 · показати ›')).toBeInTheDocument()
+    // прибуток і маржа — лише раз, у верхньому блоці (позначка біля суми): 96 100 / 100 000
+    expect(screen.getAllByText(/^96\s100 грн$/)).toHaveLength(1)
+    expect(screen.getAllByText('96,1 %')).toHaveLength(1)
+    expect(screen.queryByText(/маржа 96,1/)).not.toBeInTheDocument()
+    // вартість робіт — лише рядком списку, без «з вартості робіт …» під сумою
+    expect(screen.queryByText(/з вартості робіт/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/^100\s000 грн$/)).toHaveLength(1)
+    expect(screen.getByText('з урахуванням виправлень')).toBeInTheDocument()
+  })
+
+  it('деталізація: поточні суми (знімок ± виправлення), блоки згорнуті', async () => {
+    wrap(<FinalResultSection o={completed} onShowCorrections={() => {}} />)
+    const materials = screen.getByText('Матеріали').closest('details')!
+    const other = screen.getByText('Інші витрати').closest('details')!
+    expect(materials).not.toHaveAttribute('open')
+    expect(other).not.toHaveAttribute('open')
+    // 1 650 − 550 = 1 100; 3 100 − 300 = 2 800; собівартість 3 900
+    expect(await within(materials).findByText(/^1\s100 грн$/)).toBeInTheDocument()
+    expect(within(other).getByText(/^2\s800 грн$/)).toBeInTheDocument()
+    expect(screen.getByText(/^3\s900 грн$/)).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Матеріали'))
+    expect(materials).toHaveAttribute('open')
+    expect(await within(materials).findByText(/Штукатурка/)).toBeInTheDocument()
+    expect(within(materials).getByText(/2 мішок/)).toBeInTheDocument()
+  })
+
+  it('виправлення вартості в історії: «Вартість робіт 100 000 → 90 000», прибуток один раз', async () => {
+    DATA.v_operations!.push(PRICE_ROW)
+    try {
+      wrap(
+        <>
+          <FinalResultSection
+            o={{ ...completed, price: 90000 } as ObjectRow}
+            onShowCorrections={() => {}}
+          />
+          <CorrectionsSection o={completed} />
+        </>,
+      )
+      // 95 250 + 850 − 10 000 = 86 100 = 90 000 − 1 100 − 2 800
+      expect((await screen.findAllByText(/^86\s100 грн$/))[0]).toHaveClass('text-[28px]')
+      expect(screen.getAllByText(/^90\s000 грн$/).length).toBeGreaterThan(0)
+      expect(screen.getByText('3 · показати ›')).toBeInTheDocument()
+      expect(screen.getByText('Вартість робіт', { selector: 'li span' })).toBeInTheDocument()
+      expect(screen.getByText(/100\s000 грн → 90\s000 грн/)).toBeInTheDocument()
+      expect(screen.getAllByText(/−10\s000 грн/).length).toBeGreaterThan(0)
+    } finally {
+      DATA.v_operations!.pop()
+    }
+  })
+
+  it('виправити вартість: окрема дія → сума → підтвердження «було → стане» → функція бази', async () => {
+    wrap(<FinalResultSection o={completed} onShowCorrections={() => {}} />)
+    await screen.findAllByText(/^96\s100 грн$/)
+    fireEvent.click(screen.getByRole('button', { name: /Виправити вартість робіт/ }))
+    const input = await screen.findByLabelText('Правильна вартість робіт')
+
+    // та сама сума — далі не пускає
+    fireEvent.change(input, { target: { value: '100000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Далі' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/поточна вартість/)
+
+    fireEvent.change(input, { target: { value: '12 000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Далі' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Виправити вартість робіт?' })
+    expect(within(confirm).getByText(/^100\s000 грн$/)).toBeInTheDocument()
+    expect(within(confirm).getByText(/^12\s000 грн$/)).toBeInTheDocument()
+    expect(within(confirm).getByText(/^−88\s000 грн$/)).toBeInTheDocument()
+    // 96 100 − 88 000 = 8 100
+    expect(within(confirm).getByText(/^8\s100 грн$/)).toBeInTheDocument()
+    expect(rpc).not.toHaveBeenCalled()
+
+    // «Назад» — повертає до суми, нічого не змінено
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Назад' }))
+    expect(await screen.findByLabelText('Правильна вартість робіт')).toHaveValue('12 000')
+    expect(rpc).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Далі' }))
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Виправити вартість робіт?' })).getByRole(
+        'button',
+        { name: 'Так, виправити' },
+      ),
+    )
+    await waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith('correct_completed_price', {
+        p_object_id: 'obj-c',
+        p_new_price: 12000,
+      }),
+    )
+    expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('архівний завершений об’єкт: дія недоступна з поясненням', () => {
+    wrap(
+      <FinalResultSection o={{ ...completed, archived_at: '2026-11-25T10:00:00Z' } as ObjectRow} />,
+    )
+    expect(screen.getByRole('button', { name: /Виправити вартість робіт/ })).toBeDisabled()
+    expect(screen.getByText(/поверніть його з архіву/)).toBeInTheDocument()
   })
 
   it("витрата завершеного об'єкта: лише сума, у базу йде лише amount", async () => {

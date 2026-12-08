@@ -1,5 +1,6 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
+import { StockEffectsProvider } from '@/components/shared/stock-effects'
 import { Toaster } from '@/components/ui/sonner'
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -18,7 +19,8 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {children}
+      {/* перед збереженням складу — «що зміниться в собівартості інших записів» */}
+      <StockEffectsProvider>{children}</StockEffectsProvider>
       <Toaster position="top-center" richColors />
     </QueryClientProvider>
   )

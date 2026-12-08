@@ -1,18 +1,24 @@
-import { Info, Lock, Package } from 'lucide-react'
+import { Info, Lock, Package, Pencil } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { Section } from '@/components/shared/blocks'
 import { ConfirmDialog } from '@/components/shared/form'
-import { LayerBar, LayerLegend } from '@/components/shared/layer-bar'
+import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
-import { formatPercent, marginPercent } from '@/lib/calc/layers'
 import { errorMessage } from '@/lib/errors'
+import { kyivDateOf } from '@/lib/calc/corrections'
 import { formatDate, formatMoney } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import type { ObjectRow, ObjectSummary } from './api'
 import { useCompleteObject, useObjectCorrections } from './completion-api'
+import { MarginBadge, ObjectMoneyList } from './cost-breakdown'
+import { CorrectPriceFlow } from './price-correction'
 
-/** Блок «Фінальний прибуток 🔒» завершеного об'єкта + рядок виправлень. */
+/**
+ * Блок «Фінальний прибуток» завершеного об'єкта. Головне — актуальний прибуток: знімок при
+ * завершенні + усі виправлення (ті самі рядки, що у фінансах). Знімок — окремо нижче.
+ */
 export function FinalResultSection({
   o,
   onShowCorrections,
@@ -21,53 +27,106 @@ export function FinalResultSection({
   onShowCorrections?: () => void
 }) {
   const corrections = useObjectCorrections(o)
-  const price = toKopecks(o.final_price)
-  const materials = toKopecks(o.final_materials_cost)
-  const expenses = toKopecks(o.final_expenses_cost)
-  const profit = toKopecks(o.final_profit)
+  const [correcting, setCorrecting] = useState(false)
+  const fixedPrice = toKopecks(o.final_price)
+  const fixedProfit = toKopecks(o.final_profit)
+  const fix = corrections.byTarget
+  // поточні суми = знімок ± виправлення; прибуток = знімок + Σ виправлень (як у фінансах)
+  const price = fixedPrice + fix.price
+  const materials = toKopecks(o.final_materials_cost) - fix.materials
+  const expenses = toKopecks(o.final_expenses_cost) - fix.expenses
+  const profit = fixedProfit + corrections.total
+  const corrected = corrections.rows.length > 0
+  const archived = Boolean(o.archived_at)
+
   return (
     <Section
       title="Фінальний прибуток"
       trailing={
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <Lock className="size-3.5" /> зафіксовано{' '}
-          {o.completed_at ? formatDate(o.completed_at.slice(0, 10)) : ''}
+          <Lock className="size-3.5" /> завершено{' '}
+          {/* київська дата — та сама, за якою прибуток іде у фінанси (v_operations) */}
+          {o.completed_at ? formatDate(kyivDateOf(o.completed_at)) : ''}
         </span>
       }
     >
-      <div className="grid gap-1">
-        <Money value={profit} size="xl" tone="auto" className="whitespace-normal!" />
-        <span className="text-sm text-muted-foreground">
-          з вартості робіт <Money value={price} size="sm" className="text-foreground" />
-        </span>
+      <div className="grid gap-1 pt-1">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Money value={profit} size="xl" tone="auto" className="whitespace-normal!" />
+          <MarginBadge profit={profit} price={price} />
+        </div>
+        {corrected && (
+          <span className="text-xs text-muted-foreground">з урахуванням виправлень</span>
+        )}
       </div>
-      <LayerBar price={price} materials={materials} expenses={expenses} className="my-3" />
-      <LayerLegend price={price} materials={materials} expenses={expenses} />
-      {corrections.rows.length > 0 && (
-        <button
-          type="button"
-          onClick={onShowCorrections}
-          className="mt-3 flex w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-lg bg-muted/70 px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
-        >
-          <span>
-            Виправлення після завершення{' '}
-            <span className="text-xs text-muted-foreground">
-              · {corrections.rows.length} · показати
+      <LayerBar price={price} materials={materials} expenses={expenses} className="my-4" />
+      <ObjectMoneyList
+        objectId={o.id}
+        price={price}
+        materials={materials}
+        expenses={expenses}
+        profit={profit}
+        profitLabel="Фінальний прибуток"
+        showProfit={false}
+      />
+      {corrected && (
+        <div className="mt-4 grid divide-y divide-border/60 rounded-lg bg-muted/40 text-[13px]">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2.5">
+            <span className="text-muted-foreground">При завершенні зафіксовано</span>
+            <Money
+              value={fixedProfit}
+              size="sm"
+              className="ml-auto font-normal text-muted-foreground"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onShowCorrections}
+            className="flex w-full items-center justify-between gap-3 rounded-b-lg px-3 py-2.5 text-left transition-colors hover:bg-muted"
+          >
+            <span className="grid min-w-0 gap-0.5">
+              <span className="text-muted-foreground">Виправлення після завершення</span>
+              <span className="text-xs text-muted-foreground">
+                {corrections.rows.length} · показати ›
+              </span>
             </span>
-          </span>
-          <Money
-            value={corrections.total}
-            size="sm"
-            sign="always"
-            tone="auto"
-            className="ml-auto"
-          />
-        </button>
+            <Money
+              value={corrections.total}
+              size="sm"
+              sign="always"
+              tone="auto"
+              className="font-medium"
+            />
+          </button>
+        </div>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
-        Фінальний прибуток не змінюється. Зміни сум після завершення йдуть у «Виправлення завершених
-        об'єктів» місяця, коли їх зробили.
+        Зміни після завершення не переписують минулі місяці: кожна йде у «Виправлення завершених
+        об'єктів» місяця, коли її зробили.
       </p>
+      <div className="mt-3 grid gap-1.5 border-t pt-3">
+        {/* помітна, але не головна: обведена кнопка; зміна — лише після окремого підтвердження */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="w-fit"
+          disabled={archived || corrections.isPending}
+          onClick={() => setCorrecting(true)}
+        >
+          <Pencil /> Виправити вартість робіт…
+        </Button>
+        {archived && (
+          <p className="text-xs text-muted-foreground">
+            Об'єкт в архіві — поверніть його з архіву, щоб виправити вартість.
+          </p>
+        )}
+      </div>
+      <CorrectPriceFlow
+        o={o}
+        open={correcting}
+        onOpenChange={setCorrecting}
+        actualProfit={profit}
+      />
     </Section>
   )
 }
@@ -96,7 +155,7 @@ export function CorrectionsSection({ o }: { o: ObjectRow }) {
               </span>
               <span className="text-[13px] break-words text-muted-foreground">
                 {formatDate(r.kyivDate)} · {r.detail}
-                {r.source === 'recost' ? ' (перерахунок)' : ''}
+                {r.source === 'recost' ? ' (автоматично)' : ''}
               </span>
             </li>
           ))}
@@ -128,14 +187,13 @@ export function CompleteObjectDialog({
   const expenses = toKopecks(summary?.expenses_total ?? 0)
   const profit = price - materials - expenses
   const paid = toKopecks(summary?.paid ?? 0)
-  const left = price - paid
 
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Завершити об'єкт?"
-      consequence="фінальний прибуток зафіксується назавжди; нових витрат і матеріалів на цей об'єкт не буде, повернення в роботу немає. Оплати, фото й нотатки — як і раніше."
+      consequence="результат зафіксується на сьогодні; нових витрат і матеріалів на цей об'єкт не буде, повернення в роботу немає. Пізніше можна виправити вартість робіт, суму витрати чи кількість матеріалу — окремою дією, з записом в історію; різниця піде у виправлення місяця, коли її зробили. Оплати, фото й нотатки — як і раніше."
       confirmLabel="Завершити"
       cancelLabel="Ще ні"
       pending={complete.isPending}
@@ -149,53 +207,17 @@ export function CompleteObjectDialog({
         })
       }
     >
-      <dl className="grid gap-1.5 rounded-xl bg-muted/70 p-3.5 text-sm">
-        <div className="flex justify-between gap-3">
-          <dt>Вартість робіт</dt>
-          <dd>
-            <Money value={price} size="sm" />
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt>Матеріали зі складу</dt>
-          <dd>
-            <Money value={materials} size="sm" className="font-normal" />
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt>Інші витрати</dt>
-          <dd>
-            <Money value={expenses} size="sm" className="font-normal" />
-          </dd>
-        </div>
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 border-t pt-1.5 font-semibold">
-          <dt>
-            Фінальний прибуток{' '}
-            <span className="text-xs font-medium text-muted-foreground">
-              маржа {formatPercent(marginPercent(profit, price))}
-            </span>
-          </dt>
-          <dd className="ml-auto">
-            <Money value={profit} tone="auto" />
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3 border-t pt-1.5">
-          <dt>Отримано оплат</dt>
-          <dd>
-            <Money value={paid} size="sm" className="font-normal" />
-          </dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt>{left < 0 ? 'Переплата' : 'Залишилось отримати'}</dt>
-          <dd>
-            <Money
-              value={Math.abs(left)}
-              size="sm"
-              className={left !== 0 ? 'text-ochre-ink' : ''}
-            />
-          </dd>
-        </div>
-      </dl>
+      <div className="rounded-xl bg-muted/70 p-3.5">
+        <ObjectMoneyList
+          objectId={o.id}
+          price={price}
+          paid={paid}
+          materials={materials}
+          expenses={expenses}
+          profit={profit}
+          profitLabel="Фінальний прибуток"
+        />
+      </div>
       <div className="grid gap-2 rounded-xl bg-info-soft p-3.5 text-[13px] text-info">
         <span className="flex gap-2">
           <Info className="size-4 shrink-0" />

@@ -8,6 +8,9 @@ import { SaleFormSheet } from './sales/sale-form'
 
 const rpc = vi.fn()
 let rpcResults: { data: unknown; error: unknown }[] = []
+/** Точний перегляд бази (`preview_stock_change`) — окремо від збережень. */
+const previews = vi.fn()
+let preview: (args: Record<string, unknown>) => unknown = () => ({ changes: [] })
 
 const ITEMS = [
   {
@@ -55,7 +58,11 @@ vi.mock('@/lib/supabase', () => ({
   supabase: null,
   db: () => ({
     from: (name: string) => table(name),
-    rpc: (fn: string, args: unknown) => {
+    rpc: (fn: string, args: { p_args?: Record<string, unknown> }) => {
+      if (fn === 'preview_stock_change') {
+        previews(args)
+        return Promise.resolve({ data: preview(args.p_args ?? {}), error: null })
+      }
       rpc(fn, args)
       return Promise.resolve(rpcResults.shift() ?? { data: null, error: null })
     },
@@ -73,7 +80,9 @@ function wrap(node: ReactNode) {
 
 beforeEach(() => {
   rpc.mockReset()
+  previews.mockReset()
   rpcResults = []
+  preview = () => ({ changes: [] })
 })
 
 const pick = async (index: number, itemId: string) => {
@@ -90,8 +99,42 @@ describe('форма продажу', () => {
     fireEvent.change(screen.getByLabelText('Кількість, відро'), { target: { value: '5' } })
     const received = screen.getByLabelText('Фактично отримано')
     await waitFor(() => expect(received).toHaveValue('3 750'))
-    // приблизний прибуток: 3 750 − 5 × 550 = 1 000, маржа 26,7 %
-    expect(screen.getByText(/маржа 26,7 %/)).toBeInTheDocument()
+    // точна собівартість від бази: 5 × 550 із закупівлі 01.12 → прибуток 1 000, маржа 26,7 %
+    preview = () => ({
+      changes: [],
+      self: {
+        total: 2750,
+        items: [
+          {
+            item_id: 'item-glue',
+            qty: 5,
+            cost: 2750,
+            revenue: 0,
+            lines: [
+              {
+                qty: 5,
+                value: 2750,
+                layer: {
+                  id: 'l1',
+                  date: '2026-12-01',
+                  seq: 1,
+                  purchase: { date: '2026-12-01', qty: 12, unit_cost: 550 },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    })
+    expect(await screen.findByText(/маржа 26,7 %/)).toBeInTheDocument()
+    const line = screen.getByRole('group', { name: 'Собівартість: товар 1' })
+    expect(line).toHaveTextContent(/5\s+відро × 550\s+грн = 2\s750\s+грн/)
+    expect(line).toHaveTextContent('закупівля від 01.12.2026')
+    expect(document.body).not.toHaveTextContent(/приблизно/i)
+    expect(previews.mock.calls.at(-1)?.[0]).toMatchObject({
+      p_fn: 'save_sale',
+      p_args: { p_is_new: true, p_lines: [{ item_id: 'item-glue', qty: '5', list_price: '750' }] },
+    })
 
     fireEvent.change(received, { target: { value: '3600' } })
     expect(await screen.findByText(/Знижка 150 грн \(4,0 %\)/)).toBeInTheDocument()

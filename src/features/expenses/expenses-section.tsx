@@ -1,12 +1,11 @@
-import { Lock, Pencil, Plus, Receipt, XCircle } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Pencil, XCircle } from 'lucide-react'
+import { useState } from 'react'
 import { toast } from 'sonner'
-import { ListRow, Section, StatusPill } from '@/components/shared/blocks'
+import { StatusPill } from '@/components/shared/blocks'
 import { FormField } from '@/components/shared/fields'
 import { ConfirmDialog } from '@/components/shared/form'
 import { HistoryList } from '@/components/shared/history-list'
 import { Money } from '@/components/shared/money'
-import { ListSkeleton } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -17,192 +16,14 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { errorMessage } from '@/lib/errors'
-import { formatDate, formatMoney } from '@/lib/format'
+import { completedCancelText } from '@/lib/calc/corrections'
+import { formatDate, formatMoneyExact, todayKyiv } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useIsDesktop } from '@/lib/use-media-query'
 import { useObjectSummaries } from '../objects/api'
-import { type DictRow, useDictionary } from '../settings/api'
-import {
-  type Expense,
-  expenseCategoryLabel,
-  groupByCategory,
-  useCancelExpense,
-  useExpenseHistory,
-  useObjectExpenses,
-} from './api'
+import type { DictRow } from '../settings/api'
+import { type Expense, expenseCategoryLabel, useCancelExpense, useExpenseHistory } from './api'
 import { ExpenseFormSheet } from './expense-form'
-
-const sumK = (list: readonly Expense[]) =>
-  list.filter((e) => !e.cancelled_at).reduce((s, e) => s + toKopecks(e.amount), 0)
-
-/** Вкладка «Витрати» об'єкта: 🔒 матеріали зі складу + витрати за категоріями. */
-export function ObjectExpensesSection({
-  objectId,
-  disabled,
-}: {
-  objectId: string
-  /** Архівний / завершений об'єкт: нових витрат немає. */
-  disabled?: boolean
-}) {
-  const expenses = useObjectExpenses(objectId)
-  const summaries = useObjectSummaries()
-  const summary = summaries.data?.find((s) => s.id === objectId)
-  const [adding, setAdding] = useState(false)
-  const materials = toKopecks(summary?.cost_total ?? 0) - toKopecks(summary?.expenses_total ?? 0)
-
-  return (
-    <div className="grid gap-4">
-      <Section
-        title="Витрати об'єкта"
-        trailing={
-          <Button variant="ghost" size="sm" onClick={() => setAdding(true)} disabled={disabled}>
-            <Plus /> Витрата
-          </Button>
-        }
-      >
-        <dl className="grid gap-2 text-sm">
-          <div className="flex items-center justify-between gap-3">
-            <dt className="flex items-center gap-1.5 text-muted-foreground">
-              <Lock className="size-3.5" /> Матеріали зі складу
-            </dt>
-            <dd>
-              <Money value={materials} size="sm" />
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <dt className="text-muted-foreground">Інші витрати</dt>
-            <dd>
-              <Money value={sumK(expenses.data ?? [])} size="sm" />
-            </dd>
-          </div>
-          <div className="flex items-center justify-between gap-3 border-t pt-2 font-semibold">
-            <dt>Собівартість</dt>
-            <dd>
-              <Money value={toKopecks(summary?.cost_total ?? 0)} />
-            </dd>
-          </div>
-        </dl>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Матеріали записуються у вкладці «Матеріали» або через [+] «Використано на об'єкті».
-        </p>
-      </Section>
-
-      <ExpensesByCategory
-        query={expenses}
-        empty="Витрат ще немає."
-        onAdd={disabled ? undefined : () => setAdding(true)}
-      />
-      <ExpenseFormSheet open={adding} onOpenChange={setAdding} objectId={objectId} />
-    </div>
-  )
-}
-
-/** Список витрат, згрупований за категоріями; скасовані — за перемикачем. */
-function ExpensesByCategory({
-  query,
-  title,
-  empty,
-  onAdd,
-}: {
-  query: { data?: Expense[]; isPending: boolean }
-  title?: string
-  empty: string
-  onAdd?: () => void
-}) {
-  const categories = useDictionary('expense_categories')
-  const [showCancelled, setShowCancelled] = useState(false)
-  const [opened, setOpened] = useState<Expense | null>(null)
-
-  const all = useMemo(() => query.data ?? [], [query.data])
-  const byId = useMemo(
-    () => new Map((categories.data ?? []).map((c) => [c.id, c])),
-    [categories.data],
-  )
-  const order = useMemo(() => (categories.data ?? []).map((c) => c.id), [categories.data])
-  const cancelledCount = all.filter((e) => e.cancelled_at).length
-  const visible = showCancelled ? all : all.filter((e) => !e.cancelled_at)
-  const groups = groupByCategory(visible, order)
-
-  return (
-    <>
-      {title && (
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg font-semibold">{title}</h2>
-          {onAdd && (
-            <Button variant="ghost" size="sm" onClick={onAdd}>
-              <Plus /> Витрата
-            </Button>
-          )}
-        </div>
-      )}
-      {query.isPending ? (
-        <ListSkeleton rows={2} />
-      ) : groups.length === 0 ? (
-        <Section>
-          <p className="text-sm text-muted-foreground">{empty}</p>
-          {onAdd && !title && (
-            <Button variant="outline" className="mt-3 w-fit" onClick={onAdd}>
-              <Plus /> Додати витрату
-            </Button>
-          )}
-        </Section>
-      ) : (
-        groups.map(({ key, categoryId, oneTimeName, items }) => (
-          <Section
-            key={key}
-            title={
-              categoryId === null
-                ? `${oneTimeName} · разова`
-                : (byId.get(categoryId)?.name ?? 'Категорія')
-            }
-            trailing={<Money value={sumK(items)} size="sm" />}
-            flush
-          >
-            <div className="divide-y">
-              {items.map((e) => (
-                <ExpenseRow key={e.id} expense={e} onOpen={() => setOpened(e)} />
-              ))}
-            </div>
-          </Section>
-        ))
-      )}
-      {cancelledCount > 0 && (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-fit"
-          onClick={() => setShowCancelled((v) => !v)}
-        >
-          {showCancelled ? 'Сховати скасовані' : `Показати скасовані (${cancelledCount})`}
-        </Button>
-      )}
-      <ExpenseSheet expense={opened} categories={byId} onClose={() => setOpened(null)} />
-    </>
-  )
-}
-
-function ExpenseRow({ expense: e, onOpen }: { expense: Expense; onOpen: () => void }) {
-  return (
-    <ListRow
-      icon={Receipt}
-      onClick={onOpen}
-      title={
-        <span className="flex flex-wrap items-center gap-x-2">
-          {e.title || formatDate(e.date)}
-          {e.cancelled_at && <StatusPill tone="muted">Скасовано</StatusPill>}
-        </span>
-      }
-      subtitle={[e.title ? formatDate(e.date) : '', e.comment].filter(Boolean).join(' · ')}
-      trailing={
-        <Money
-          value={-toKopecks(e.amount)}
-          sign="always"
-          className={e.cancelled_at ? 'text-muted-foreground line-through' : undefined}
-        />
-      }
-    />
-  )
-}
 
 const EXPENSE_FIELDS: Record<string, string> = {
   amount: 'Сума',
@@ -219,10 +40,13 @@ export function ExpenseSheet({
   expense,
   categories,
   onClose,
+  start,
 }: {
   expense: Expense | null
   categories: Map<string, DictRow>
   onClose: () => void
+  /** Відкрити одразу форму зміни або підтвердження скасування (швидке меню рядка). */
+  start?: 'edit' | 'cancel'
 }) {
   const desktop = useIsDesktop()
   const history = useExpenseHistory(expense?.id)
@@ -233,6 +57,8 @@ export function ExpenseSheet({
   const [reason, setReason] = useState('')
 
   const e = expense
+  const editingNow = editing || (start === 'edit' && Boolean(e))
+  const confirmingNow = confirming || (start === 'cancel' && Boolean(e))
   const object = e?.object_id ? summaries.data?.find((o) => o.id === e.object_id) : undefined
   const describeField = (field: string, value: unknown) => {
     if (field === 'category_id') {
@@ -248,7 +74,7 @@ export function ExpenseSheet({
 
   return (
     <>
-      <Sheet open={Boolean(e) && !editing} onOpenChange={(o) => !o && onClose()}>
+      <Sheet open={Boolean(e) && !start && !editingNow} onOpenChange={(o) => !o && onClose()}>
         <SheetContent
           side={desktop ? 'right' : 'bottom'}
           className={
@@ -277,6 +103,7 @@ export function ExpenseSheet({
                 <Money
                   value={-toKopecks(e.amount)}
                   size="xl"
+                  exact
                   sign="always"
                   className={e.cancelled_at ? 'text-muted-foreground line-through' : undefined}
                 />
@@ -312,7 +139,7 @@ export function ExpenseSheet({
       </Sheet>
 
       <ExpenseFormSheet
-        open={editing}
+        open={editingNow}
         onOpenChange={(o) => {
           setEditing(o)
           if (!o) onClose()
@@ -321,13 +148,20 @@ export function ExpenseSheet({
       />
 
       <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={e ? `Скасувати витрату ${formatMoney(toKopecks(e.amount))}?` : 'Скасувати витрату?'}
+        open={confirmingNow}
+        onOpenChange={(o) => {
+          setConfirming(o)
+          if (!o && start === 'cancel') onClose()
+        }}
+        title={
+          e ? `Скасувати витрату ${formatMoneyExact(toKopecks(e.amount))}?` : 'Скасувати витрату?'
+        }
         consequence={
-          e?.object_id
-            ? "сума більше не рахується в собівартості об'єкта і «витрачено грошей» — прибуток об'єкта зросте. Запис залишиться в історії як «скасовано»."
-            : 'сума більше не рахується у «витрачено грошей» і загальних витратах місяця. Запис залишиться в історії як «скасовано».'
+          e && object?.completed_at
+            ? completedCancelText('expense', toKopecks(e.amount), todayKyiv().slice(0, 7))
+            : e?.object_id
+              ? "сума більше не рахується в собівартості об'єкта і «витрачено грошей» — прибуток об'єкта зросте. Запис залишиться в історії як «скасовано»."
+              : 'сума більше не рахується у «витрачено грошей» і загальних витратах місяця. Запис залишиться в історії як «скасовано».'
         }
         confirmLabel="Скасувати витрату"
         cancelLabel="Ні"

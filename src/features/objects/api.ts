@@ -5,7 +5,8 @@ import { db } from '@/lib/supabase'
 export type ObjectRow = Tables<'objects'>
 export type ObjectSummary = Tables<'v_object_summary'>
 export type ObjectInput = {
-  client_id: string
+  /** `null` — об'єкт без клієнта (міграція 20261130183804). */
+  client_id: string | null
   address: string
   name: string
   work_notes: string
@@ -87,6 +88,11 @@ export function useSetObjectArchived() {
     },
     onSettled: invalidate,
   })
+}
+
+/** Підпис об'єкта у списках вибору: «адреса · клієнт»; без клієнта — лише адреса (без зайвого «·»). */
+export function objectLabel(o: { address: string | null; client_name: string | null }): string {
+  return [o.address, o.client_name].filter(Boolean).join(' · ')
 }
 
 /** Стан для списків: активний, завершений, архів. */

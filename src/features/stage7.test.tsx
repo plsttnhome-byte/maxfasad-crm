@@ -311,7 +311,7 @@ describe('форма рядка кошторису', () => {
     expect(await screen.findByText(/кількість більшу за 0/)).toBeInTheDocument()
     expect(calls).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText('Кількість'), { target: { value: '10,5' } })
-    expect(await screen.findByText('1 580,25 грн')).toBeInTheDocument()
+    expect(await screen.findByText('1 580 грн')).toBeInTheDocument() // 1 580,25 — показ до гривні
     fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
     await waitFor(() =>
       expect(calls).toHaveBeenCalledWith('insert', 'estimate_lines', {

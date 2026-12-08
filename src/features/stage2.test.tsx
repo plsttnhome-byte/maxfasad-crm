@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fitSize } from '@/lib/image'
 import { ClientFormSheet } from './clients/client-form'
+import { ObjectFormSheet } from './objects/object-form'
 import { type Payment, paymentLabels } from './payments/api'
 import { PaymentFormSheet } from './payments/payment-form'
 
@@ -98,5 +99,27 @@ describe('форма оплати', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Зберегти оплату' }))
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert.mock.calls[0]?.[0]).toMatchObject({ object_id: 'obj-1', amount: '30000.50' })
+  })
+})
+
+describe('форма об’єкта (клієнт необов’язковий, міграція 20261130183804)', () => {
+  it('новий об’єкт без клієнта: потрібна лише адреса, client_id = null', async () => {
+    wrap(<ObjectFormSheet open onOpenChange={() => {}} />)
+    const client = await screen.findByLabelText("Клієнт (необов'язково)")
+    expect(client).toHaveValue('')
+    expect(screen.getByRole('option', { name: 'Без клієнта' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
+    expect(await screen.findByText('Вкажіть адресу')).toBeInTheDocument()
+    expect(insert).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('Адреса'), { target: { value: 'вул. Нова 5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }))
+    await waitFor(() => expect(insert).toHaveBeenCalled())
+    expect(insert.mock.calls[0]?.[0]).toMatchObject({
+      client_id: null,
+      address: 'вул. Нова 5',
+      name: 'вул. Нова 5',
+    })
   })
 })

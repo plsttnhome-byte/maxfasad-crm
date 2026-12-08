@@ -9,6 +9,8 @@ export type DictConfig = {
   maxLength: number
   /** Категорії: позначка «питати, що саме купили». */
   withRequiresTitle?: boolean
+  /** Перед приховуванням — підтвердження з тим, де запис уже використовується. */
+  confirmHide?: boolean
 }
 
 export const DICTIONARIES = {
@@ -16,10 +18,11 @@ export const DICTIONARIES = {
     table: 'expense_categories',
     title: 'Категорії витрат',
     description:
-      'Порядок тут — порядок у формі витрати. Категорію не можна видалити, лише сховати: старі витрати залишаться з нею.',
+      'Порядок тут — порядок у формі витрати. Категорію, яку ще не використовували, можна видалити; ту, що вже є у витратах чи кошторисах, — лише сховати: старі записи залишаться з нею.',
     placeholder: 'Нова категорія',
     maxLength: 60,
     withRequiresTitle: true,
+    confirmHide: true,
   },
   statuses: {
     table: 'object_statuses',

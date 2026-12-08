@@ -49,6 +49,7 @@ export function ListRow({
   subtitle,
   trailing,
   to,
+  state,
   onClick,
   chevron,
   className,
@@ -59,6 +60,8 @@ export function ListRow({
   subtitle?: ReactNode
   trailing?: ReactNode
   to?: string
+  /** Стан переходу (наприклад, `backState` для «Назад»). */
+  state?: unknown
   onClick?: () => void
   chevron?: boolean
   className?: string
@@ -91,7 +94,7 @@ export function ListRow({
   const base = cn('flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-left', className)
   if (to) {
     return (
-      <Link to={to} className={cn(base, 'transition-colors hover:bg-muted/60')}>
+      <Link to={to} state={state} className={cn(base, 'transition-colors hover:bg-muted/60')}>
         {inner}
       </Link>
     )
@@ -182,6 +185,34 @@ export function Kpi({
       <span className="text-[13px] text-muted-foreground">{label}</span>
       {value}
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
+    </div>
+  )
+}
+
+/**
+ * Рядок довідки «назва — значення» (усередині `<dl>`): підпис ліворуч приглушений, значення
+ * праворуч. Порожнє значення — короткий приглушений текст замість самотнього «—».
+ */
+export function DetailRow({
+  label,
+  value,
+  empty = 'Не вказано',
+}: {
+  label: string
+  value: ReactNode | null
+  empty?: string
+}) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3 py-2">
+      <dt className="min-w-0 text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          'shrink-0 text-right',
+          value === null ? 'text-[13px] text-muted-foreground' : 'num font-semibold',
+        )}
+      >
+        {value ?? empty}
+      </dd>
     </div>
   )
 }

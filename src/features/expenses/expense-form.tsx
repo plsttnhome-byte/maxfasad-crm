@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { errorMessage } from '@/lib/errors'
 import { formatDate, parseMoney, todayKyiv } from '@/lib/format'
 import { kopecksToInput, toHryvnias, toKopecks } from '@/lib/money'
-import { objectState, useObjectSummaries } from '../objects/api'
+import { objectState, useObjectSummaries, objectLabel } from '../objects/api'
 import { useDictionary } from '../settings/api'
 import { Lock, PenLine } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -132,8 +132,11 @@ export function ExpenseFormSheet({
   const category = allCategories.find((c) => c.id === categoryValue)
   const oneTime = categoryValue === ONE_TIME
   const oneTimeNames = useOneTimeNames(open && oneTime)
-  const titles = useExpenseTitles(category?.requires_title ? category.id : undefined)
-  const showTitle = Boolean(category?.requires_title || expense?.title)
+  // «Що купили»: обов'язково, якщо так позначено в категорії; інакше — необов'язково, коли в
+  // категорії вже записували назви (підказки) або назва вже є в цій витраті
+  const titles = useExpenseTitles(open && category ? category.id : undefined)
+  const titleRequired = Boolean(category?.requires_title)
+  const showTitle = titleRequired || Boolean(expense?.title) || (titles.data?.length ?? 0) > 0
 
   // Об'єкти: активні (на завершені й архівні нових витрат немає); при зміні — і поточний
   const choices = useMemo(
@@ -245,6 +248,7 @@ export function ExpenseFormSheet({
   const { errors, isSubmitting } = form.formState
   return (
     <FormSheet
+      error={errors.root?.message}
       open={open}
       onOpenChange={onOpenChange}
       title={locked ? 'Змінити суму витрати' : expense ? 'Змінити витрату' : 'Нова витрата'}
@@ -405,7 +409,7 @@ export function ExpenseFormSheet({
 
             {showTitle && (
               <FormField
-                label="Що саме купили"
+                label={titleRequired ? 'Що саме купили' : "Що саме купили (необов'язково)"}
                 htmlFor="expense-title"
                 error={errors.title?.message}
               >
@@ -462,7 +466,7 @@ export function ExpenseFormSheet({
                 <option value={GENERAL}>Без об'єкта — загальна витрата</option>
                 {choices.map((o) => (
                   <option key={o.id} value={o.id ?? ''}>
-                    {o.address} · {o.client_name}
+                    {objectLabel(o)}
                   </option>
                 ))}
               </NativeSelect>
@@ -510,12 +514,6 @@ export function ExpenseFormSheet({
               </p>
             )}
           </>
-        )}
-
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.message}
-          </p>
         )}
       </form>
     </FormSheet>

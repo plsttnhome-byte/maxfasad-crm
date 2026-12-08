@@ -1,6 +1,6 @@
 import { Menu, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { Brand } from '@/components/shared/blocks'
 import { Button } from '@/components/ui/button'
 import {
@@ -58,6 +58,8 @@ export function AppLayout() {
 
       <main className="mx-auto w-full max-w-5xl px-4 pt-5 pb-32 md:px-9 md:pt-8 md:pb-12">
         <Outlet context={context} />
+        {/* «Назад» повертає на ту саму позицію; новий перехід — угорі сторінки */}
+        <ScrollRestoration />
       </main>
 
       <BottomNav onQuickAdd={() => setQuickOpen(true)} />
@@ -139,7 +141,7 @@ function BottomNav({ onQuickAdd }: { onQuickAdd: () => void }) {
           type="button"
           aria-label="Додати"
           onClick={onQuickAdd}
-          className="-mt-6 grid size-[54px] place-items-center rounded-2xl bg-ochre text-foreground shadow-[0_6px_16px_rgba(160,110,0,0.35)] transition-transform active:scale-95"
+          className="-mt-2 grid size-[54px] place-items-center rounded-2xl bg-ochre text-foreground shadow-[0_6px_16px_rgba(160,110,0,0.35)] transition-transform active:scale-95"
         >
           <Plus className="size-7" strokeWidth={2.4} />
         </button>

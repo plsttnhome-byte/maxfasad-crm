@@ -176,13 +176,13 @@ begin
   perform public.save_purchase(null, date '2026-11-05', it, 10, 20, '');
   s := gen_random_uuid();
   perform public.save_sale(s, true, date '2026-11-10', null, '', 500, '', jsonb_build_array(pg_temp.ln(it, 5, 100)));
-  perform pg_temp.eq('O5-1 cost before', (pg_temp.line(s, it)).cost, 75);
+  perform pg_temp.eq('O5-1 cost before', (pg_temp.line(s, it)).cost, 50);  -- FIFO: the oldest batch
   perform public.save_purchase(p1, date '2026-11-01', it, 10, 12, '');
-  perform pg_temp.eq('O5-1 cost after', (pg_temp.line(s, it)).cost, 80);
-  perform pg_temp.item_is('O5-1 stock', it, 15, 240, 16);
+  perform pg_temp.eq('O5-1 cost after', (pg_temp.line(s, it)).cost, 60);
+  perform pg_temp.item_is('O5-1 stock', it, 15, 260, 17.3333);
   select count(*) into n from public.operation_history
     where record_id = (pg_temp.line(s, it)).id and source = 'recost'
-      and (old_values->>'cost')::numeric = 75 and (new_values->>'cost')::numeric = 80;
+      and (old_values->>'cost')::numeric = 50 and (new_values->>'cost')::numeric = 60;
   perform pg_temp.eq('O5-1 recost history', n, 1);
   -- revenue untouched by a cost change
   perform pg_temp.eq('O5-1 revenue', (pg_temp.line(s, it)).revenue, 500);
@@ -197,17 +197,17 @@ begin
   perform pg_temp.eq('O5-2 cost', (pg_temp.line(s, it)).cost, 100);
   perform pg_temp.item_is('O5-2 stock', it, 15, 200);
 
-  -- ============ O5-3: sale cost 150, stock 10 / 150; then the later purchase 10 → 5 ============
+  -- ============ O5-3: sale cost 100 (FIFO), stock 10 / 200; then the later purchase 10 → 5 ============
   insert into public.items (name, unit_id) values ('O5-3', un) returning id into it;
   perform public.save_purchase(null, date '2026-11-01', it, 10, 10, '');
   p2 := public.save_purchase(null, date '2026-11-05', it, 10, 20, '');
   s := gen_random_uuid();
   perform public.save_sale(s, true, date '2026-11-10', null, '', 1000, '', jsonb_build_array(pg_temp.ln(it, 10, 100)));
-  perform pg_temp.eq('O5-3 cost', (pg_temp.line(s, it)).cost, 150);
-  perform pg_temp.item_is('O5-3 stock', it, 10, 150, 15);
+  perform pg_temp.eq('O5-3 cost', (pg_temp.line(s, it)).cost, 100);  -- FIFO: the first batch
+  perform pg_temp.item_is('O5-3 stock', it, 10, 200, 20);
   perform public.save_purchase(p2, date '2026-11-05', it, 5, 20, '');
-  perform pg_temp.eq('O5-3 cost after', (pg_temp.line(s, it)).cost, 133.33);
-  perform pg_temp.item_is('O5-3 stock after', it, 5, 66.67);
+  perform pg_temp.eq('O5-3 cost after', (pg_temp.line(s, it)).cost, 100);
+  perform pg_temp.item_is('O5-3 stock after', it, 5, 100);
 
   -- ============ O5-4: move the sale before the later purchase ============
   insert into public.items (name, unit_id) values ('O5-4', un) returning id into it;
@@ -412,12 +412,18 @@ begin
     raise exception 'FAIL edit of missing sale'; exception when foreign_key_violation then null; end;
   -- archived item: no new lines, kept line still editable
   s := gen_random_uuid();
-  perform public.save_sale(s, true, date '2026-11-06', null, '', 10, '', jsonb_build_array(pg_temp.ln(it, 1, 10)));
+  -- (since migration 20261204175549 an item is archived only at zero stock: the rest is written off,
+  --  and the kept line changes only its price, so the archived item keeps zero stock)
+  perform public.save_sale(s, true, date '2026-11-06', null, '', 20, '', jsonb_build_array(pg_temp.ln(it, 2, 10)));
+  perform public.save_stock_adjustment(it, date '2026-11-06', 'writeoff', 98, 10, '');  -- whole rest at its value (98 × 10 = 980)
   update public.items set archived_at = now() where id = it;
   begin perform public.save_sale(gen_random_uuid(), true, date '2026-11-06', null, '', 1, '', jsonb_build_array(pg_temp.ln(it, 1, 1)));
     raise exception 'FAIL archived item in new sale'; exception when foreign_key_violation then null; end;
-  perform public.save_sale(s, false, date '2026-11-06', null, '', 20, '', jsonb_build_array(pg_temp.ln(it, 2, 10)));
-  perform pg_temp.item_is('archived item kept line', it, 98, 980);
+  perform public.save_sale(s, false, date '2026-11-06', null, '', 30, '', jsonb_build_array(pg_temp.ln(it, 2, 15)));
+  perform pg_temp.item_is('archived item kept line', it, 0, 0);
+  if (select amount_received from public.sales where id = s) <> 30 then
+    raise exception 'FAIL archived item kept line not edited';
+  end if;
 
   -- ============ unit fixed after a sale; direct writes closed ============
   begin

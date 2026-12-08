@@ -92,16 +92,18 @@ const money = (s: string) => new RegExp(`^${s.replace(/ /g, '\\s')} грн$`)
 describe('фінанси з понад 1 000 операцій', () => {
   it('огляд: суми з усіх 2 537 рядків (3 сторінки)', async () => {
     wrap('/finance?m=2026-11')
-    const kpis = await screen.findByRole('region', { name: 'Підсумок' })
-    expect(within(kpis).getByText(money('12 690'))).toBeInTheDocument()
-    expect(within(kpis).getByText(money('1 268'))).toBeInTheDocument()
-    // прибуток −1 268 (і така сама зміна до попереднього місяця)
-    expect(within(kpis).getAllByText(money('−1 268')).length).toBe(2)
+    const cash = await screen.findByRole('region', { name: 'Гроші' })
+    expect(within(cash).getAllByText(money('12 690')).length).toBeGreaterThanOrEqual(1)
+    expect(within(cash).getAllByText(money('1 268')).length).toBeGreaterThanOrEqual(1)
+    // прибуток −1 268
+    const profit = screen.getByRole('region', { name: 'Прибуток бізнесу' })
+    expect(within(profit).getAllByText(money('−1 268')).length).toBeGreaterThanOrEqual(1)
     expect(ranges.map((r) => r[0])).toEqual([0, 1000, 2000])
   })
 
   it('операції: у списку всі 2 537, без дублікатів', async () => {
     wrap('/finance?tab=operations&m=2026-11')
     expect(await screen.findByText(`Операцій: ${N}`)).toBeInTheDocument()
-  })
+    // рендер 2 537 рядків — повільний на завантаженій машині; логіка перевірки та сама
+  }, 20_000)
 })

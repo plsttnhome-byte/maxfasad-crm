@@ -19,7 +19,8 @@ const NEW_CLIENT = '__new__'
 
 const schema = z
   .object({
-    client_id: z.string().min(1, 'Виберіть клієнта'),
+    // порожньо — без клієнта (клієнта можна додати пізніше)
+    client_id: z.string(),
     new_client_name: z.string().trim().max(200, 'Не більше 200 символів'),
     new_client_phone: z
       .string()
@@ -61,7 +62,7 @@ const empty: Values = {
   work_notes: '',
 }
 
-/** Створення / зміна об'єкта. Обов'язкові лише клієнт і адреса; назва береться з адреси. */
+/** Створення / зміна об'єкта. Обов'язкова лише адреса (клієнт — за бажанням); назва береться з адреси. */
 export function ObjectFormSheet({
   open,
   onOpenChange,
@@ -101,7 +102,7 @@ export function ObjectFormSheet({
     if (object) {
       reset({
         ...empty,
-        client_id: object.client_id,
+        client_id: object.client_id ?? '',
         address: object.address,
         name: object.name,
         price: object.price === null ? '' : kopecksToInput(toKopecks(object.price)),
@@ -132,6 +133,10 @@ export function ObjectFormSheet({
       ),
     [statuses.data, object?.status_id],
   )
+  // Статус вибирають лише коли є з чого: новий об'єкт отримує «В роботі» (перший звичайний),
+  // «Завершено» ставить лише завершення. Додаткові статуси можна додати в Налаштуваннях.
+  const ordinaryCount = (statuses.data ?? []).filter((s) => !s.is_hidden && !s.is_completed).length
+  const showStatus = !completed && ordinaryCount > 1
 
   const submit = form.handleSubmit(async (v) => {
     try {
@@ -151,7 +156,7 @@ export function ObjectFormSheet({
       const id = await saveObject.mutateAsync({
         id: object?.id,
         values: {
-          client_id: client,
+          client_id: client || null,
           address: v.address,
           name: v.name || v.address,
           work_notes: v.work_notes,
@@ -173,6 +178,7 @@ export function ObjectFormSheet({
   const { errors, isSubmitting } = form.formState
   return (
     <FormSheet
+      error={errors.root?.message}
       open={open}
       onOpenChange={onOpenChange}
       title={object ? "Змінити об'єкт" : "Новий об'єкт"}
@@ -187,23 +193,27 @@ export function ObjectFormSheet({
         </>
       }
     >
+      {/* Колонка minmax(0,1fr): без неї сітка розтягується до найширшого варіанта списку
+          клієнтів (ім'я + телефон) і поля виходять за правий край шторки. */}
       <form
         noValidate
-        className="grid gap-4"
+        className="grid grid-cols-[minmax(0,1fr)] gap-4"
         onSubmit={(e) => {
           e.preventDefault()
           void submit()
         }}
       >
-        <FormField label="Клієнт" htmlFor="object-client" error={errors.client_id?.message}>
+        <FormField
+          label="Клієнт (необов'язково)"
+          htmlFor="object-client"
+          error={errors.client_id?.message}
+        >
           <NativeSelect
             id="object-client"
             {...form.register('client_id')}
             aria-invalid={Boolean(errors.client_id)}
           >
-            <option value="" disabled>
-              Виберіть клієнта
-            </option>
+            <option value="">Без клієнта</option>
             {activeClients.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -247,6 +257,24 @@ export function ObjectFormSheet({
           />
         </FormField>
 
+        <FormField
+          label="Вартість робіт, грн"
+          htmlFor="object-price"
+          error={errors.price?.message}
+          hint={
+            completed
+              ? "Об'єкт завершено — вартість змінити не можна"
+              : 'Скільки клієнт заплатить за роботу. Можна вказати пізніше.'
+          }
+        >
+          <Input
+            id="object-price"
+            inputMode="decimal"
+            disabled={completed}
+            {...form.register('price')}
+          />
+        </FormField>
+
         {more ? (
           <>
             <FormField
@@ -258,19 +286,6 @@ export function ObjectFormSheet({
               <Input
                 id="object-name"
                 {...form.register('name', { onChange: () => setNameTouched(true) })}
-              />
-            </FormField>
-            <FormField
-              label="Вартість робіт, грн"
-              htmlFor="object-price"
-              error={errors.price?.message}
-              hint={completed ? "Об'єкт завершено — вартість змінити не можна" : undefined}
-            >
-              <Input
-                id="object-price"
-                inputMode="decimal"
-                disabled={completed}
-                {...form.register('price')}
               />
             </FormField>
             <div className="grid grid-cols-2 gap-3">
@@ -294,20 +309,18 @@ export function ObjectFormSheet({
                 />
               </FormField>
             </div>
-            <FormField
-              label="Статус"
-              htmlFor="object-status"
-              hint={completed ? "Об'єкт завершено — статус змінити не можна" : undefined}
-            >
-              <NativeSelect id="object-status" disabled={completed} {...form.register('status_id')}>
-                {!object && <option value="">Перший у списку</option>}
-                {statusOptions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </FormField>
+            {showStatus && (
+              <FormField label="Статус" htmlFor="object-status">
+                <NativeSelect id="object-status" {...form.register('status_id')}>
+                  {!object && <option value="">Перший у списку</option>}
+                  {statusOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </FormField>
+            )}
             <FormField label="Про роботи" htmlFor="object-notes" error={errors.work_notes?.message}>
               <TextArea
                 id="object-notes"
@@ -317,15 +330,14 @@ export function ObjectFormSheet({
             </FormField>
           </>
         ) : (
-          <Button type="button" variant="ghost" className="w-fit" onClick={() => setMore(true)}>
-            <ChevronDown /> Ще: вартість, площа, дата, статус, про роботи
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-auto min-h-10 w-fit max-w-full justify-start py-2 text-left whitespace-normal"
+            onClick={() => setMore(true)}
+          >
+            <ChevronDown /> Ще: назва, площа, дата{showStatus ? ', статус' : ''}, про роботи
           </Button>
-        )}
-
-        {errors.root?.message && (
-          <p role="alert" className="text-sm text-destructive">
-            {errors.root.message}
-          </p>
         )}
       </form>
     </FormSheet>

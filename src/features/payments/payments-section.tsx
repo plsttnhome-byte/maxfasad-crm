@@ -6,6 +6,7 @@ import { FormField } from '@/components/shared/fields'
 import { HistoryList } from '@/components/shared/history-list'
 import { ConfirmDialog } from '@/components/shared/form'
 import { Money } from '@/components/shared/money'
+import { CancelledBlock, PagedRows } from '@/components/shared/paged-history'
 import { ListSkeleton } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,7 +18,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { errorMessage } from '@/lib/errors'
-import { formatDate, formatMoney } from '@/lib/format'
+import { formatDate, formatMoneyExact } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { useIsDesktop } from '@/lib/use-media-query'
 import {
@@ -29,17 +30,46 @@ import {
 } from './api'
 import { PaymentFormSheet } from './payment-form'
 
-/** Список оплат об'єкта: додати, змінити, скасувати, історія; скасовані — за перемикачем. */
+/**
+ * Список оплат об'єкта: додати, змінити, скасувати, історія; активні — по 10 із «Показати ще»,
+ * скасовані — окремим згорнутим блоком унизу.
+ */
 export function PaymentsSection({ objectId, disabled }: { objectId: string; disabled?: boolean }) {
   const payments = useObjectPayments(objectId)
   const [adding, setAdding] = useState(false)
-  const [showCancelled, setShowCancelled] = useState(false)
   const [opened, setOpened] = useState<Payment | null>(null)
 
   const all = payments.data ?? []
   const labels = paymentLabels(all)
-  const cancelledCount = all.filter((p) => p.cancelled_at).length
-  const visible = showCancelled ? all : all.filter((p) => !p.cancelled_at)
+  const active = all.filter((p) => !p.cancelled_at)
+  const cancelled = all.filter((p) => p.cancelled_at)
+  const rowsOf = (list: readonly Payment[]) => (
+    <div className="divide-y">
+      {list.map((p) => (
+        <ListRow
+          key={p.id}
+          icon={HandCoins}
+          onClick={() => setOpened(p)}
+          title={
+            <span className="flex items-center gap-2">
+              {formatDate(p.date)}
+              {labels.get(p.id) && <StatusPill tone="info">{labels.get(p.id)}</StatusPill>}
+              {p.cancelled_at && <StatusPill tone="muted">Скасовано</StatusPill>}
+            </span>
+          }
+          subtitle={p.comment || undefined}
+          trailing={
+            <Money
+              value={toKopecks(p.amount)}
+              sign="always"
+              tone={p.cancelled_at ? 'neutral' : 'positive'}
+              className={p.cancelled_at ? 'text-muted-foreground line-through' : undefined}
+            />
+          }
+        />
+      ))}
+    </div>
+  )
 
   return (
     <Section
@@ -55,41 +85,24 @@ export function PaymentsSection({ objectId, disabled }: { objectId: string; disa
         <div className="p-4 pt-1">
           <ListSkeleton rows={2} />
         </div>
-      ) : visible.length > 0 ? (
-        <div className="divide-y">
-          {visible.map((p) => (
-            <ListRow
-              key={p.id}
-              icon={HandCoins}
-              onClick={() => setOpened(p)}
-              title={
-                <span className="flex items-center gap-2">
-                  {formatDate(p.date)}
-                  {labels.get(p.id) && <StatusPill tone="info">{labels.get(p.id)}</StatusPill>}
-                  {p.cancelled_at && <StatusPill tone="muted">Скасовано</StatusPill>}
-                </span>
-              }
-              subtitle={p.comment || undefined}
-              trailing={
-                <Money
-                  value={toKopecks(p.amount)}
-                  sign="always"
-                  tone={p.cancelled_at ? 'neutral' : 'positive'}
-                  className={p.cancelled_at ? 'text-muted-foreground line-through' : undefined}
-                />
-              }
-            />
-          ))}
-        </div>
       ) : (
-        <p className="px-4 pb-4 text-sm text-muted-foreground">Оплат ще немає.</p>
-      )}
-      {cancelledCount > 0 && (
-        <div className="border-t px-4 py-2">
-          <Button variant="ghost" size="sm" onClick={() => setShowCancelled((v) => !v)}>
-            {showCancelled ? 'Сховати скасовані' : `Показати скасовані (${cancelledCount})`}
-          </Button>
-        </div>
+        <>
+          <PagedRows
+            rows={active}
+            resetKey={objectId}
+            inset
+            empty={
+              <p className="px-4 pb-4 text-sm text-muted-foreground">
+                {cancelled.length > 0 ? 'Активних оплат немає.' : 'Оплат ще немає.'}
+              </p>
+            }
+          >
+            {rowsOf}
+          </PagedRows>
+          <CancelledBlock rows={cancelled} resetKey={objectId} inset>
+            {rowsOf}
+          </CancelledBlock>
+        </>
       )}
       <PaymentFormSheet open={adding} onOpenChange={setAdding} objectId={objectId} />
       <PaymentSheet
@@ -142,6 +155,7 @@ export function PaymentSheet({
                 <Money
                   value={toKopecks(p.amount)}
                   size="xl"
+                  exact
                   sign="always"
                   tone={p.cancelled_at ? 'neutral' : 'positive'}
                   className={p.cancelled_at ? 'text-muted-foreground line-through' : undefined}
@@ -189,7 +203,9 @@ export function PaymentSheet({
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={p ? `Скасувати оплату ${formatMoney(toKopecks(p.amount))}?` : 'Скасувати оплату?'}
+        title={
+          p ? `Скасувати оплату ${formatMoneyExact(toKopecks(p.amount))}?` : 'Скасувати оплату?'
+        }
         consequence="сума більше не рахується в «клієнт заплатив» і «надійшло грошей». Запис залишиться в історії як «скасовано»."
         confirmLabel="Скасувати оплату"
         cancelLabel="Ні"

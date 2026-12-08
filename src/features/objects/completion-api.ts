@@ -22,14 +22,38 @@ export function useCompleteObject() {
   })
 }
 
+/**
+ * Виправити вартість робіт завершеного об'єкта — лише функцією `correct_completed_price`:
+ * фінальний знімок не змінюється, різниця йде у виправлення місяця зміни (одне місце розрахунку).
+ */
+export function useCorrectCompletedPrice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ objectId, price }: { objectId: string; price: number }) => {
+      const { error } = await db().rpc('correct_completed_price', {
+        p_object_id: objectId,
+        p_new_price: price,
+      })
+      if (error) throw error
+    },
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ['objects'] }),
+        qc.invalidateQueries({ queryKey: ['finance'] }),
+      ]),
+  })
+}
+
 export type CorrectionRow = {
   id: string
+  /** Що виправлено: вартість робіт, матеріали чи інша витрата. */
+  target: 'price' | 'materials' | 'expenses'
   title: string
   detail: string
   /** Київська дата зміни, `YYYY-MM-DD`. */
   kyivDate: string
   source: 'user' | 'recost'
-  /** Виправлення прибутку: старе − нове (копійки). */
+  /** Виправлення прибутку (копійки): для витрат — старе − нове, для вартості робіт — нове − старе. */
   amount: number
 }
 
@@ -56,6 +80,17 @@ export function useObjectCorrections(o: Pick<ObjectRow, 'id' | 'completed_at'>) 
   const rows = useMemo<CorrectionRow[]>(
     () =>
       (query.data ?? []).map((c) => {
+        if (c.sourceTable === 'objects') {
+          return {
+            id: c.id,
+            target: 'price' as const,
+            title: 'Вартість робіт',
+            detail: `${formatMoney(c.oldValue ?? 0)} → ${formatMoney(c.newValue ?? 0)}`,
+            kyivDate: c.date,
+            source: 'user' as const,
+            amount: c.profit,
+          }
+        }
         const isExpense = c.sourceTable === 'expenses'
         const title = isExpense ? (c.categoryName ?? 'Витрата') : (c.itemName ?? 'Матеріал')
         const before = formatMoney(c.oldValue ?? 0)
@@ -65,6 +100,7 @@ export function useObjectCorrections(o: Pick<ObjectRow, 'id' | 'completed_at'>) 
             : `${isExpense ? 'сума' : 'собівартість'} ${before} → ${formatMoney(c.newValue)}`
         return {
           id: c.id,
+          target: isExpense ? ('expenses' as const) : ('materials' as const),
           title,
           detail,
           kyivDate: c.date,
@@ -75,9 +111,13 @@ export function useObjectCorrections(o: Pick<ObjectRow, 'id' | 'completed_at'>) 
     [query.data],
   )
 
+  const sumOf = (t: CorrectionRow['target']) =>
+    rows.filter((r) => r.target === t).reduce((s, r) => s + r.amount, 0)
   return {
     rows,
     total: rows.reduce((s, r) => s + r.amount, 0),
+    /** Σ виправлень прибутку за типом (ціна: нове − старе; витрати: старе − нове). */
+    byTarget: { price: sumOf('price'), materials: sumOf('materials'), expenses: sumOf('expenses') },
     isPending: Boolean(o.completed_at) && query.isPending,
   }
 }

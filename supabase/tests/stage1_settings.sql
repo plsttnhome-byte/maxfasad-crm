@@ -28,20 +28,21 @@ begin
   select count(*) into n from public.units;
   if n <> 10 then raise exception 'FAIL starter units: %', n; end if;
   select count(*) into n from public.object_statuses;
-  if n <> 5 then raise exception 'FAIL starter statuses: %', n; end if;
+  -- 20261130183804: only «В роботі» and the system «Завершено»
+  if n <> 2 then raise exception 'FAIL starter statuses: %', n; end if;
+  if (select name from public.object_statuses where not is_completed) is distinct from 'В роботі' then
+    raise exception 'FAIL starter ordinary status';
+  end if;
   select count(*) into n from public.expense_categories;
   if n <> 9 then raise exception 'FAIL starter categories: %', n; end if;
   select count(*) into n from public.object_statuses where is_completed;
   if n <> 1 then raise exception 'FAIL one completed status: %', n; end if;
+  -- 20261130183804: no starter category requires a title (the flag stays — set in Settings)
   select count(*) into n from public.expense_categories where requires_title;
-  if n <> 1 then raise exception 'FAIL requires_title categories: %', n; end if;
+  if n <> 0 then raise exception 'FAIL requires_title categories: %', n; end if;
 
-  -- delete is impossible
-  begin
-    delete from public.expense_categories;
-    raise exception 'FAIL delete category allowed';
-  exception when insufficient_privilege then null;
-  end;
+  -- statuses cannot be deleted. Expense categories: an unused one can be deleted since
+  -- migration 20261129192414 (owner decision); used ones only hidden — expense_category_delete.sql
   begin
     delete from public.object_statuses;
     raise exception 'FAIL delete status allowed';

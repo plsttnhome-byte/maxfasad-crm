@@ -13,7 +13,15 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { errorMessage } from '@/lib/errors'
-import { type DictRow, useDictionary, useDictionaryMutations } from './api'
+import { ConfirmDialog } from '@/components/shared/form'
+import { formatCount } from '@/lib/format'
+import {
+  type DictRow,
+  useCategoryUsage,
+  useDeleteCategory,
+  useDictionary,
+  useDictionaryMutations,
+} from './api'
 import { type DictConfig, nameSchema } from './dictionaries'
 import { moveItem, nextSort } from './order'
 
@@ -23,6 +31,7 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
   const [newName, setNewName] = useState('')
   const [newError, setNewError] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<DictRow | null>(null)
+  const [hiding, setHiding] = useState<DictRow | null>(null)
 
   const items = query.data ?? []
   const visible = items.filter((i) => !i.is_hidden)
@@ -173,7 +182,7 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
                 size="icon"
                 aria-label={`Сховати: ${row.name}`}
                 disabled={busy}
-                onClick={() => setHidden(row, true)}
+                onClick={() => (config.confirmHide ? setHiding(row) : setHidden(row, true))}
               >
                 <EyeOff />
               </Button>
@@ -205,6 +214,16 @@ export function DictionaryPage({ config }: { config: DictConfig }) {
           </ul>
         </section>
       )}
+
+      <HideCategoryDialog
+        row={hiding}
+        pending={update.isPending}
+        onClose={() => setHiding(null)}
+        onConfirm={(row) => {
+          setHidden(row, true)
+          setHiding(null)
+        }}
+      />
 
       <RenameDialog
         row={renaming}
@@ -308,5 +327,87 @@ function RenameForm({
         </Button>
       </DialogFooter>
     </form>
+  )
+}
+
+/**
+ * Підтвердження для категорії витрат: де вона вже використовується. Використану можна лише сховати;
+ * невикористану — сховати або видалити назавжди (остаточну перевірку робить база).
+ */
+function HideCategoryDialog({
+  row,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  row: DictRow | null
+  pending: boolean
+  onClose: () => void
+  onConfirm: (row: DictRow) => void
+}) {
+  const usage = useCategoryUsage(row?.id ?? null)
+  const remove = useDeleteCategory()
+  const u = usage.data
+  const used = u ? u.expenses + u.estimateLines > 0 : true
+  const usedText = u
+    ? [
+        u.expenses > 0
+          ? formatCount(u.expenses, { one: 'витрата', few: 'витрати', many: 'витрат' })
+          : '',
+        u.estimateLines > 0
+          ? formatCount(u.estimateLines, {
+              one: 'рядок кошторису',
+              few: 'рядки кошторисів',
+              many: 'рядків кошторисів',
+            })
+          : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : ''
+
+  const doDelete = () => {
+    if (!row) return
+    remove.mutate(row.id, {
+      onSuccess: () => {
+        toast.success(`«${row.name}» видалено`)
+        onClose()
+      },
+      onError: (error) => toast.error(errorMessage(error)),
+    })
+  }
+
+  return (
+    <ConfirmDialog
+      open={Boolean(row)}
+      onOpenChange={(open) => !open && onClose()}
+      title={`Сховати «${row?.name ?? ''}»?`}
+      consequence="категорія не пропонуватиметься в нових витратах і кошторисах. Старі записи збережуть її назву; повернути можна будь-коли в розділі «Сховані»."
+      confirmLabel="Сховати"
+      cancelLabel="Скасувати"
+      pending={pending || usage.isPending || remove.isPending}
+      onConfirm={() => row && onConfirm(row)}
+    >
+      {usage.isPending ? (
+        <p className="text-sm text-muted-foreground">Перевіряю, де використовується…</p>
+      ) : used ? (
+        <p className="text-sm text-muted-foreground">
+          Використовується: {usedText}. Видалити її не можна — лише сховати.
+        </p>
+      ) : (
+        <div className="grid gap-2 rounded-lg bg-muted/70 p-3 text-sm">
+          <p>Ще не використовувалась у жодній витраті чи кошторисі — її можна видалити назавжди.</p>
+          <Button
+            type="button"
+            variant="destructive"
+            className="w-fit"
+            disabled={remove.isPending}
+            onClick={doDelete}
+          >
+            Видалити назавжди
+          </Button>
+        </div>
+      )}
+    </ConfirmDialog>
   )
 }

@@ -123,10 +123,10 @@ describe('форма витрати', () => {
     expect(screen.queryByRole('button', { name: 'Стара категорія' })).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Сума'), { target: { value: '1 500,5' } })
 
-    // 100 000 − 2 300 = 97 700 → після 1 500,50: 96 199,5 грн
+    // 100 000 − 2 300 = 97 700 → після 1 500,50: 96 199,50 (показ — до гривні: 96 200 грн)
     const note = (await screen.findByText("Прибуток об'єкта після збереження")).parentElement
       ?.parentElement as HTMLElement
-    await waitFor(() => expect(within(note).getByText(/^96\s199,5\sгрн$/)).toBeInTheDocument())
+    await waitFor(() => expect(within(note).getByText(/^96\s200\sгрн$/)).toBeInTheDocument())
     expect(within(note).getByText(/97\s700/)).toBeInTheDocument()
 
     // архівного об'єкта немає серед варіантів
@@ -155,6 +155,31 @@ describe('форма витрати', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Зберегти витрату' }))
     await waitFor(() => expect(insert).toHaveBeenCalled())
     expect(insert.mock.calls[0]?.[1]).toMatchObject({ title: 'Дюбелі', amount: '350.00' })
+  })
+
+  it('категорія без «потрібна назва»: поле «що купили» необов’язкове, витрата зберігається без нього', async () => {
+    const tools = DATA.expense_categories![1] as { requires_title: boolean }
+    tools.requires_title = false
+    DATA.expenses = [{ title: 'Дюбелі 10×160' }] // раніше в категорії вже писали назви
+    try {
+      wrap(<ExpenseFormSheet open onOpenChange={() => {}} objectId="obj-1" />)
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Інструменти та дрібні матеріали' }),
+      )
+      expect(await screen.findByLabelText("Що саме купили (необов'язково)")).toHaveValue('')
+      fireEvent.change(screen.getByLabelText('Сума'), { target: { value: '120' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Зберегти витрату' }))
+      await waitFor(() => expect(insert).toHaveBeenCalled())
+      expect(insert.mock.calls[0]?.[1]).toMatchObject({
+        category_id: 'cat-tools',
+        title: '',
+        amount: '120.00',
+      })
+      expect(screen.queryByText('Вкажіть, що саме купили')).not.toBeInTheDocument()
+    } finally {
+      tools.requires_title = true
+      delete DATA.expenses
+    }
   })
 
   it("загальна витрата — без об'єкта і з поясненням, що прибуток об'єктів не змінюється", async () => {

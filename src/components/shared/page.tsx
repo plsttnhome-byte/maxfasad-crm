@@ -2,6 +2,7 @@ import { ChevronLeft, CircleAlert, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
+import type { BackLink } from '@/lib/back'
 import { cn } from '@/lib/utils'
 
 /** Заголовок сторінки: «назад», надзаголовок, заголовок Unbounded, дії праворуч. */
@@ -11,31 +12,65 @@ export function PageHeader({
   description,
   back,
   actions,
+  inlineActions = false,
+  titleAction,
+  className,
 }: {
   title: string
   eyebrow?: string
   description?: ReactNode
-  back?: { to: string; label: string }
+  /** `onClick` — повернення історією (див. `useBack`); `to` лишається адресою посилання. */
+  back?: BackLink
   actions?: ReactNode
+  /** Дії завжди праворуч від заголовка (невелика кнопка-іконка), без переносу під нього. */
+  inlineActions?: boolean
+  /** Невелика дія одразу після заголовка (напр. «Змінити»), а не на іншому краї сторінки. */
+  titleAction?: ReactNode
+  className?: string
 }) {
   return (
-    <header className="mb-5 grid gap-1.5 md:mb-6">
+    <header className={cn('mb-5 grid gap-1.5 md:mb-6', className)}>
       {back && (
         <Link
           to={back.to}
-          className="-ml-1.5 inline-flex h-9 w-fit items-center gap-0.5 rounded-md pr-2 text-sm font-medium text-muted-foreground hover:text-foreground"
+          onClick={
+            back.onClick
+              ? (e) => {
+                  // Ctrl/Cmd/Shift-клік чи не ліва кнопка — браузер відкриває адресу посилання сам
+                  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return
+                  e.preventDefault()
+                  back.onClick?.()
+                }
+              : undefined
+          }
+          className="-ml-1.5 inline-flex h-9 w-fit max-w-full min-w-0 items-center gap-0.5 rounded-md pr-2 text-sm font-medium text-muted-foreground hover:text-foreground"
         >
-          <ChevronLeft className="size-[18px]" />
-          {back.label}
+          <ChevronLeft className="size-[18px] shrink-0" />
+          <span className="truncate">{back.label}</span>
         </Link>
       )}
       {/* flex-wrap: на дуже вузькому екрані дії переходять під заголовок, а не розширюють сторінку */}
-      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+      <div
+        className={cn(
+          inlineActions
+            ? 'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3'
+            : 'flex flex-wrap items-end justify-between gap-x-3 gap-y-2',
+        )}
+      >
         <div className="grid min-w-0 gap-0.5">
           {eyebrow && <span className="eyebrow">{eyebrow}</span>}
-          <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[28px]">
-            {title}
-          </h1>
+          {titleAction ? (
+            <div className="flex items-start gap-1">
+              <h1 className="min-w-0 font-display text-[22px] leading-tight font-semibold [overflow-wrap:anywhere] md:text-[28px]">
+                {title}
+              </h1>
+              <span className="-my-2 shrink-0 md:-my-1">{titleAction}</span>
+            </div>
+          ) : (
+            <h1 className="font-display text-[22px] leading-tight font-semibold md:text-[28px]">
+              {title}
+            </h1>
+          )}
         </div>
         {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
       </div>

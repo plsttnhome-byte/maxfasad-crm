@@ -1,4 +1,4 @@
--- Stage 4 database checks: items, purchases, usages, recost_item (weighted average), history.
+-- Stage 4 database checks: items, purchases, usages, recost_item (FIFO by date since migration 20261205140053), history.
 -- Plan scenarios A, Z, S5, O5-1…4, D1, D5, D6 — outflow by usage (sales join in stage 5).
 -- One transaction, always rolled back. Every failed check aborts with "FAIL …".
 
@@ -137,11 +137,12 @@ begin
   p1 := public.save_purchase(null, date '2026-11-01', it, 10, 10, '');
   perform public.save_purchase(null, date '2026-11-05', it, 10, 20, '');
   u1 := public.save_usage(null, date '2026-11-10', o1, it, 5, '');
-  perform pg_temp.eq('O5-1 usage before', pg_temp.usage_cost(u1), 75);
-  perform pg_temp.item_is('O5-1 before', it, 15, 225);
+  -- FIFO: the usage takes the oldest batch (01.11, 10)
+  perform pg_temp.eq('O5-1 usage before', pg_temp.usage_cost(u1), 50);
+  perform pg_temp.item_is('O5-1 before', it, 15, 250);
   perform public.save_purchase(p1, date '2026-11-01', it, 10, 12, '');
-  perform pg_temp.eq('O5-1 usage after', pg_temp.usage_cost(u1), 80);
-  perform pg_temp.item_is('O5-1 after', it, 15, 240, 16);
+  perform pg_temp.eq('O5-1 usage after', pg_temp.usage_cost(u1), 60);
+  perform pg_temp.item_is('O5-1 after', it, 15, 260, 17.3333);
   select count(*) into n from public.operation_history where record_id = u1 and source = 'recost';
   perform pg_temp.eq('O5-1 recost logged on usage', n, 1);
   select count(*) into n from public.operation_history where record_id = p1 and source = 'user';
@@ -155,18 +156,18 @@ begin
   perform public.save_purchase(p1, date '2026-11-12', it, 10, 10, '');
   perform pg_temp.eq('O5-2 usage only from 20s', pg_temp.usage_cost(u1), 100);
   perform pg_temp.item_is('O5-2 after', it, 15, 200);
-
+  -- ============ O5-3: 10 × 10, 10 × 20, used 10 (FIFO: the first batch); then qty of the later purchase 10 → 5 ============
   -- ============ O5-3: 10 × 10, 10 × 20, used 10 → 150 / 10 / 150; then qty of the later purchase 10 → 5 ============
   insert into public.items (name, unit_id) values ('O5-3', un) returning id into it;
   perform public.save_purchase(null, date '2026-11-01', it, 10, 10, '');
   p2 := public.save_purchase(null, date '2026-11-05', it, 10, 20, '');
   u1 := public.save_usage(null, date '2026-11-10', o1, it, 10, '');
-  perform pg_temp.eq('O5-3 usage', pg_temp.usage_cost(u1), 150);
-  perform pg_temp.item_is('O5-3 stock', it, 10, 150, 15);
+  -- FIFO: all 10 from the first batch; the later batch stays in stock
+  perform pg_temp.eq('O5-3 usage', pg_temp.usage_cost(u1), 100);
+  perform pg_temp.item_is('O5-3 stock', it, 10, 200, 20);
   perform public.save_purchase(p2, date '2026-11-05', it, 5, 20, '');
-  -- 15 / 200 → 10 × 200 / 15 = 133,333… → 133,33; rest 5 / 66,67
-  perform pg_temp.eq('O5-3 rounded usage', pg_temp.usage_cost(u1), 133.33);
-  perform pg_temp.item_is('O5-3 after', it, 5, 66.67, 13.334);
+  perform pg_temp.eq('O5-3 usage unchanged', pg_temp.usage_cost(u1), 100);
+  perform pg_temp.item_is('O5-3 after', it, 5, 100, 20);
 
   -- ============ O5-4: move the usage before the later purchase ============
   insert into public.items (name, unit_id) values ('O5-4', un) returning id into it;
@@ -183,8 +184,11 @@ begin
   u1 := public.save_usage(null, date '2026-11-02', o1, it, 5, '');
   perform pg_temp.eq('order usage before same-day purchase', pg_temp.usage_cost(u1), 50);
   perform public.save_purchase(null, date '2026-11-02', it, 10, 20, '');  -- recorded later, same date
-  perform pg_temp.eq('order receipts first', pg_temp.usage_cost(u1), 75);
-  perform pg_temp.item_is('order stock', it, 15, 225);
+  perform pg_temp.eq('order: FIFO keeps the oldest batch', pg_temp.usage_cost(u1), 50);
+  -- 12 > the first batch: possible only because the same-day purchase counts first (receipts first)
+  perform public.save_usage(u1, date '2026-11-02', o1, it, 12, '');
+  perform pg_temp.eq('order receipts first', pg_temp.usage_cost(u1), 140);  -- 10 × 10 + 2 × 20
+  perform pg_temp.item_is('order stock', it, 8, 160);
 
   -- ============ Rounding: 3 × 33,3333 = 100,00; three single usages = 33,33 + 33,34 + 33,33 ============
   insert into public.items (name, unit_id) values ('Округлення', un) returning id into it;
@@ -352,17 +356,28 @@ begin
   begin perform public.save_usage(null, date '2026-11-02', gen_random_uuid(), it, 1, '');
     raise exception 'FAIL usage on missing object'; exception when foreign_key_violation then null; end;
   u1 := public.save_usage(null, date '2026-11-02', o2, it, 1, '');
-  begin perform public.save_usage(null, date '2026-11-03', o2, it, 1, '');
-    raise exception 'FAIL second record of the same item'; exception when unique_violation then null; end;
+  -- since migration 20261205114543 a second record of the same item is allowed
+  -- (checked in stage10_usages_several_records.sql)
 
-  -- archived item: no new records, old ones stay editable
+  -- archived item: no new records, old ones stay editable.
+  -- Since migration 20261204175549 an item is archived only at zero stock: write the rest off first.
+  -- (since migration 20261205140053 the unit value of a write-off is entered by hand)
+  perform public.save_stock_adjustment(it, date '2026-11-02', 'writeoff', 9, 10, '');
   update public.items set archived_at = now() where id = it;
   begin perform public.save_purchase(null, date '2026-11-01', it, 1, 10, '');
     raise exception 'FAIL purchase of archived item'; exception when foreign_key_violation then null; end;
   begin perform public.save_usage(null, date '2026-11-02', o3, it, 1, '');
     raise exception 'FAIL usage of archived item'; exception when foreign_key_violation then null; end;
-  perform public.save_purchase(p1, date '2026-11-01', it, 10, 11, 'архівний');
-  perform pg_temp.eq('archived item edit', pg_temp.usage_cost(u1), 11);
+  perform public.save_purchase(p1, date '2026-11-01', it, 10, 10, 'архівний');
+  perform pg_temp.eq('archived item edit', pg_temp.usage_cost(u1), 10);
+  perform pg_temp.eq('archived item edit saved',
+    (select count(*) from public.purchases where id = p1 and comment = 'архівний'), 1);
+  -- the whole rest was written off by hand: a new price would leave the difference nowhere → rejected
+  begin perform public.save_purchase(p1, date '2026-11-01', it, 10, 11, 'архівний');
+    raise exception 'FAIL price change after a manual write-off of the whole rest';
+  exception when check_violation then
+    if sqlerrm not like 'Списується весь залишок%' then raise exception 'FAIL message: %', sqlerrm; end if;
+  end;
   -- archived name can be reused by a new item
   insert into public.items (name, unit_id) values ('Перевірки', un);
   begin

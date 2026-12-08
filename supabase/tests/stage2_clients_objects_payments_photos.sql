@@ -56,7 +56,7 @@ begin
   insert into public.objects (client_id, address, name) values (c, 'вул. Шевченка 12', 'вул. Шевченка 12')
     returning id, status_id into o, st;
   select s.name into first_st from public.object_statuses s where s.id = st;
-  if first_st is distinct from 'Новий' then raise exception 'FAIL default status: %', first_st; end if;
+  if first_st is distinct from 'В роботі' then raise exception 'FAIL default status: %', first_st; end if;
 
   begin
     insert into public.objects (client_id, address, name) values (c_arch, 'a', 'a');
@@ -74,6 +74,7 @@ begin
     update public.objects set status_id = (select id from public.object_statuses where is_completed) where id = o;
     raise exception 'FAIL completed status set directly';
   exception when insufficient_privilege then null; end;
+  insert into public.object_statuses (name, sort) values ('Замір', 5);
   update public.object_statuses set is_hidden = true where name = 'Замір';
   begin
     update public.objects set status_id = (select id from public.object_statuses where name = 'Замір') where id = o;
@@ -329,7 +330,7 @@ begin
     raise exception 'FAIL price of completed object changeable';
   exception when insufficient_privilege then null; end;
   begin
-    update public.objects set status_id = (select id from public.object_statuses where name = 'Новий') where id = o;
+    update public.objects set status_id = (select id from public.object_statuses where name = 'В роботі') where id = o;
     raise exception 'FAIL status of completed object changeable';
   exception when insufficient_privilege then null; end;
   update public.objects set address = 'вул. Шевченка 12А', work_notes = 'після завершення' where id = o;

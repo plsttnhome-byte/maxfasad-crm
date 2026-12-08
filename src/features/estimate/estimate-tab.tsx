@@ -31,7 +31,7 @@ import { toKopecks } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { expenseCategoryLabel } from '../expenses/api'
 import type { ObjectRow } from '../objects/api'
-import { useObjectSummaries } from '../objects/api'
+import { useObjectSummaries, objectLabel } from '../objects/api'
 import { useDictionary } from '../settings/api'
 import { useItems } from '../stock/api'
 import {
@@ -241,7 +241,7 @@ function ClientPart({
             <LineRow
               key={l.id}
               title={l.name}
-              subtitle={`${formatQty(l.qty)} ${l.unit} × ${formatMoney(toKopecks(l.price))}`}
+              subtitle={`${formatQty(l.qty)} ${l.unit} × ${formatPrice(l.price)}`}
               amount={toKopecks(l.amount)}
               onClick={locked ? undefined : () => onOpen(l)}
             />
@@ -666,7 +666,7 @@ function CopyEstimateSheet({
           </option>
           {choices.map((x) => (
             <option key={x.id} value={x.id ?? ''}>
-              {x.address} · {x.client_name}
+              {objectLabel(x)}
             </option>
           ))}
         </NativeSelect>
