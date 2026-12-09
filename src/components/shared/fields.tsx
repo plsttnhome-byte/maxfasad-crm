@@ -101,7 +101,8 @@ export function SearchField({
         className={cn(
           control,
           '[&::-webkit-search-cancel-button]:hidden',
-          compact ? 'h-9 pr-8 pl-8 text-sm' : 'h-12 pr-10 pl-10',
+          // шрифт поля — не менше 16 px: інакше iPhone збільшує сторінку, коли поле отримує фокус
+          compact ? 'h-9 pr-8 pl-8 text-base' : 'h-12 pr-10 pl-10',
         )}
       />
       {value && (

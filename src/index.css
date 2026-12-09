@@ -114,6 +114,20 @@
   h3 {
     text-wrap: balance;
   }
+  /* iPhone (усі браузери iOS — рушій WebKit): поле дати має власну мінімальну ширину й не
+     стискається до половини рядка — налазило на сусіднє поле («Дата» + «Коментар» тощо).
+     Умова @supports спрацьовує лише на iOS; на комп'ютері й Android поле дати як було. */
+  @supports (-webkit-touch-callout: none) {
+    input[type='date'] {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      min-width: 0;
+    }
+    input[type='date']::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
 }
 
 @layer utilities {

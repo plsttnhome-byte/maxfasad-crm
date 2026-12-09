@@ -19,6 +19,7 @@ import {
   todayKyiv,
 } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
+import { useIsDesktop } from '@/lib/use-media-query'
 import { useSettled } from '@/lib/use-settled'
 import { type CalcLine, FifoSource } from './adjustment-calc'
 import { WRITE_OFF_HINT } from './adjustments'
@@ -88,6 +89,8 @@ export function AdjustmentFormSheet({
   adjustment?: StockRow | null
 }) {
   const save = useSaveAdjustment()
+  // курсор у кількість одразу — лише на комп'ютері; на телефоні клавіатура не вискакує сама
+  const desktop = useIsDesktop()
   const editing = Boolean(adjustment?.id)
   const today = todayKyiv()
   const form = useForm<Values>({
@@ -346,7 +349,7 @@ export function AdjustmentFormSheet({
             id="adjust-qty"
             inputMode="decimal"
             autoComplete="off"
-            autoFocus
+            autoFocus={desktop}
             {...register('qty')}
             aria-invalid={Boolean(errors.qty)}
           />

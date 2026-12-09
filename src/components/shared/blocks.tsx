@@ -54,6 +54,7 @@ export function ListRow({
   chevron,
   className,
   muted,
+  iconDesktopOnly,
 }: {
   icon?: LucideIcon
   title: ReactNode
@@ -66,18 +67,26 @@ export function ListRow({
   chevron?: boolean
   className?: string
   muted?: boolean
+  /** Однакова в усіх рядках іконка — лише на комп'ютері: на телефоні місце потрібне назві. */
+  iconDesktopOnly?: boolean
 }) {
   const inner = (
     <>
       {Icon && (
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-foreground">
+        <span
+          className={cn(
+            'grid size-10 shrink-0 place-items-center rounded-lg bg-muted text-foreground',
+            iconDesktopOnly && 'max-md:hidden',
+          )}
+        >
           <Icon className="size-5" />
         </span>
       )}
       <span className="min-w-0 flex-1">
         <span
           className={cn(
-            'block truncate text-[15px] font-semibold',
+            // назва — до 2 рядків (адреси, назви товарів на телефоні), далі «…»
+            'line-clamp-2 text-[15px] font-semibold break-words',
             muted && 'font-medium text-muted-foreground',
           )}
         >

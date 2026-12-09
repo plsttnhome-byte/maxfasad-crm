@@ -260,6 +260,7 @@ function ItemsTab() {
               <ListRow
                 to={`/stock/items/${i.id}`}
                 icon={Package}
+                iconDesktopOnly
                 title={i.name}
                 subtitle={[
                   `${formatQty(i.stock_qty)} ${i.unit?.name ?? ''}`,

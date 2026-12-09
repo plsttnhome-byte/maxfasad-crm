@@ -52,6 +52,16 @@ export function FormSheet({
             ? 'data-[side=right]:w-[440px] data-[side=right]:sm:max-w-[440px]'
             : 'max-h-[92dvh] rounded-t-2xl',
         )}
+        // Телефон: не ставити курсор у перше поле — iPhone одразу відкривав би барабан списку чи
+        // клавіатуру. Фокус — на саму панель; поле людина вибирає сама. Комп'ютер — як було.
+        onOpenAutoFocus={
+          desktop
+            ? undefined
+            : (e) => {
+                e.preventDefault()
+                ;(e.currentTarget as HTMLElement | null)?.focus()
+              }
+        }
       >
         {!desktop && <span aria-hidden className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-input" />}
         <SheetHeader className="px-5 pt-4 pb-2">

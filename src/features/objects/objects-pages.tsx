@@ -93,6 +93,10 @@ export function ObjectsPage() {
       .map((s) => ({ value: s.id, label: s.name })),
   ]
 
+  // статус у рядку — лише там, де він щось розрізняє: в архіві (є й завершені, й незавершені) та
+  // в активних, коли робочих статусів кілька; у «Завершених» він завжди «Завершено»
+  const showStatus = state === 'archived' || (state === 'active' && statusOptions.length > 2)
+
   return (
     <div className="grid gap-4">
       <PageHeader
@@ -136,8 +140,9 @@ export function ObjectsPage() {
                 to={`/objects/${o.id}`}
                 state={backState("Об'єкти")}
                 icon={Building2}
+                iconDesktopOnly
                 title={o.address}
-                subtitle={[o.client_name, o.status_name].filter(Boolean).join(' · ')}
+                subtitle={[o.client_name, showStatus && o.status_name].filter(Boolean).join(' · ')}
                 trailing={<PaymentBadge o={o} />}
                 chevron
               />

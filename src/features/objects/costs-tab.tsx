@@ -284,7 +284,7 @@ function CostGroupRow({
           <Package className="size-[18px]" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold">{g.label}</span>
+          <span className="line-clamp-2 text-[15px] font-semibold break-words">{g.label}</span>
           <span className="block text-[13px] text-pretty text-muted-foreground">
             <span className="sr-only">Матеріал зі складу: </span>
             {[
@@ -368,7 +368,7 @@ function CostRow({
             <>
               <span
                 className={cn(
-                  'block truncate text-[15px] font-semibold',
+                  'line-clamp-2 text-[15px] font-semibold break-words',
                   e.cancelled && 'text-muted-foreground',
                 )}
               >
