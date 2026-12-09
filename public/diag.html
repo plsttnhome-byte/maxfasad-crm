@@ -1,0 +1,251 @@
+<!doctype html>
+<!--
+  TEMPORARY diagnostic page for the bottom-menu issue in the Google app on iPhone.
+  Independent of the CRM: no login, no Supabase, no network requests, no cookies or storage.
+  Shows viewport metrics and two test bars fixed to the bottom. Remove after the check.
+-->
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>MaxFasad — діагностика екрана</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        font-family: -apple-system, system-ui, sans-serif;
+        background: #f3f2ee;
+        color: #1c1c1a;
+      }
+      main {
+        padding: 16px 16px 200px;
+      }
+      h1 {
+        font-size: 18px;
+        margin: 0 0 4px;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.4;
+        margin: 4px 0;
+        color: #555;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 10px;
+        font-size: 14px;
+        background: #fff;
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      td {
+        padding: 6px 8px;
+        border-bottom: 1px solid #eee;
+        vertical-align: top;
+      }
+      td:last-child {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        word-break: break-all;
+      }
+      .verdict {
+        margin-top: 10px;
+        padding: 10px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        background: #fff;
+      }
+      .filler {
+        margin-top: 16px;
+        height: 2400px;
+        border-radius: 10px;
+        background: repeating-linear-gradient(#fff 0 60px, #ecebe6 60px 120px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        color: #777;
+      }
+      /* A: exactly how the CRM bottom menu is positioned */
+      #barA {
+        position: fixed;
+        left: 0;
+        right: 50%;
+        bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #1f7a4d;
+        color: #fff;
+        z-index: 30;
+      }
+      /* B: the same bar, moved by JS to the bottom of the VISIBLE area (visualViewport) */
+      #barB {
+        position: fixed;
+        left: 50%;
+        right: 0;
+        bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        background: #c98a00;
+        color: #1c1c1a;
+        z-index: 31;
+        will-change: transform;
+      }
+      .bar-in {
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 600;
+        text-align: center;
+        padding: 0 4px;
+      }
+      #probe {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 0;
+        height: 0;
+        visibility: hidden;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+          env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+      }
+      .vh {
+        position: absolute;
+        top: 0;
+        left: -10px;
+        width: 1px;
+        visibility: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="probe"></div>
+    <div class="vh" id="vh100" style="height: 100vh"></div>
+    <div class="vh" id="dvh100" style="height: 100dvh"></div>
+    <div class="vh" id="svh100" style="height: 100svh"></div>
+    <div class="vh" id="lvh100" style="height: 100lvh"></div>
+
+    <main>
+      <h1>Діагностика екрана (тимчасова)</h1>
+      <p>
+        Відкрийте цю сторінку в застосунку Google, у Safari і в Telegram. У кожному: знімок екрана
+        одразу, потім прокрутіть до середини й ще раз знімок. Сторінка нічого не зберігає й нікуди
+        не надсилає.
+      </p>
+      <p>
+        Внизу дві смуги поруч: <b style="color: #1f7a4d">зелена A</b> (ліворуч) — закріплена так
+        само, як меню CRM; <b style="color: #a07000">жовта B</b> (праворуч) — та сама, але піднята до
+        низу видимої частини екрана. Обидві мають бути видно внизу екрана весь час.
+      </p>
+      <div class="verdict" id="verdict">…</div>
+      <table id="t"></table>
+      <div class="filler">прокрутіть до середини, потім до кінця</div>
+    </main>
+
+    <div id="barB"><div class="bar-in">B — з поправкою</div></div>
+    <div id="barA"><div class="bar-in">A — як меню CRM</div></div>
+
+    <script>
+      ;(function () {
+        var t = document.getElementById('t')
+        var verdict = document.getElementById('verdict')
+        var barA = document.getElementById('barA')
+        var barB = document.getElementById('barB')
+        var probe = document.getElementById('probe')
+        var vv = window.visualViewport || null
+        var r = function (n) {
+          return Math.round(n * 10) / 10
+        }
+        var px = function (id) {
+          return r(document.getElementById(id).getBoundingClientRect().height)
+        }
+        var ua = navigator.userAgent
+        var browser = /GSA\//.test(ua)
+          ? 'Застосунок Google (GSA)'
+          : /CriOS\//.test(ua)
+            ? 'Chrome (iOS)'
+            : /Telegram/i.test(ua)
+              ? 'Telegram'
+              : /Safari\//.test(ua) && /Version\//.test(ua)
+                ? 'Safari'
+                : 'інший / вбудований браузер'
+
+        // B: move the bar so that its bottom = bottom of the visible area
+        function placeB() {
+          if (!vv) return 0
+          var gap = window.innerHeight - (vv.height + vv.offsetTop)
+          barB.style.transform = gap > 0.5 ? 'translateY(' + -gap + 'px)' : ''
+          return gap
+        }
+
+        function row(k, v) {
+          return '<tr><td>' + k + '</td><td>' + v + '</td></tr>'
+        }
+
+        function render() {
+          var gap = placeB()
+          var ps = getComputedStyle(probe)
+          var a = barA.getBoundingClientRect()
+          var visTop = vv ? vv.offsetTop : 0
+          var visBottom = vv ? vv.offsetTop + vv.height : window.innerHeight
+          var aVisible = a.bottom <= visBottom + 1 && a.bottom >= visTop + 40
+          verdict.textContent = aVisible
+            ? 'Зелена A — внизу видимого екрана: тут меню CRM працює правильно.'
+            : 'Зелена A — НЕ внизу видимого екрана (низ A: ' +
+              r(a.bottom) +
+              ', низ видимого: ' +
+              r(visBottom) +
+              '). Чи видно жовту B?'
+          verdict.style.background = aVisible ? '#e3f3ea' : '#fde7e4'
+          t.innerHTML =
+            row('Браузер', browser) +
+            row('window.innerHeight', r(window.innerHeight)) +
+            row('window.outerHeight', r(window.outerHeight)) +
+            row('documentElement.clientHeight', r(document.documentElement.clientHeight)) +
+            row('visualViewport.height', vv ? r(vv.height) : 'немає') +
+            row('visualViewport.offsetTop', vv ? r(vv.offsetTop) : 'немає') +
+            row('visualViewport.pageTop', vv ? r(vv.pageTop) : 'немає') +
+            row('visualViewport.scale', vv ? r(vv.scale) : 'немає') +
+            row('innerHeight − видима висота (поправка B)', r(gap)) +
+            row('scrollY / висота сторінки', r(window.scrollY) + ' / ' + document.documentElement.scrollHeight) +
+            row('screen.height / availHeight', screen.height + ' / ' + screen.availHeight) +
+            row('100vh / 100dvh', px('vh100') + ' / ' + px('dvh100')) +
+            row('100svh / 100lvh', px('svh100') + ' / ' + px('lvh100')) +
+            row(
+              'safe-area top / bottom',
+              ps.paddingTop + ' / ' + ps.paddingBottom,
+            ) +
+            row('safe-area left / right', ps.paddingLeft + ' / ' + ps.paddingRight) +
+            row('A (зелена): top / bottom', r(a.top) + ' / ' + r(a.bottom)) +
+            row('devicePixelRatio', window.devicePixelRatio) +
+            row('User-Agent', ua)
+        }
+
+        var queued = false
+        function schedule() {
+          if (queued) return
+          queued = true
+          requestAnimationFrame(function () {
+            queued = false
+            render()
+          })
+        }
+        window.addEventListener('scroll', schedule, { passive: true })
+        window.addEventListener('resize', schedule)
+        if (vv) {
+          vv.addEventListener('resize', schedule)
+          vv.addEventListener('scroll', schedule)
+        }
+        render()
+        setTimeout(render, 500)
+      })()
+    </script>
+  </body>
+</html>
