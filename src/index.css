@@ -56,7 +56,8 @@
 }
 
 :root {
-  color-scheme: light;
+  /* «only» — браузер не затемнює сторінку сам (Auto Dark у застосунку Google на iPhone ламав меню) */
+  color-scheme: only light;
   /* surfaces */
   --background: #f3f4f0; /* камінь */
   --foreground: #1c1e1a; /* графіт */
