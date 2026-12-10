@@ -7,6 +7,9 @@ describe('errorMessage', () => {
       errorMessage({ code: 'invalid_credentials', message: 'Invalid login credentials' }),
     ).toBe('Невірний email або пароль.')
     expect(errorMessage({ code: 'weak_password', message: 'weak' })).toMatch(/8 символів/)
+    expect(
+      errorMessage({ code: 'reauthentication_needed', message: 'Password update requires reauthentication' }),
+    ).toBe('Щоб змінити пароль, вийдіть і увійдіть знову.')
   })
 
   it('перекладає помилки бази', () => {

@@ -76,6 +76,9 @@ export function errorMessage(error: unknown): string {
       return 'Пароль занадто простий. Використайте щонайменше 8 символів.'
     case 'same_password':
       return 'Новий пароль має відрізнятися від поточного.'
+    // «Secure password change»: пароль змінюється лише протягом 24 год після входу
+    case 'reauthentication_needed':
+      return 'Щоб змінити пароль, вийдіть і увійдіть знову.'
     case 'session_not_found':
     case 'refresh_token_not_found':
       return 'Сесія завершилась. Увійдіть ще раз.'
