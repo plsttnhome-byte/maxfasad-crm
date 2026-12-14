@@ -7,6 +7,7 @@ import { ClientPage, ClientsPage } from '@/features/clients/clients-pages'
 import { FinancePage } from '@/features/finance/finance-page'
 import { HomePage } from '@/features/home/home-page'
 import { ObjectPage, ObjectsPage } from '@/features/objects/objects-pages'
+import { BackupPage } from '@/features/backup/backup-page'
 import { DICTIONARIES } from '@/features/settings/dictionaries'
 import { DictionaryPage } from '@/features/settings/dictionary-page'
 import {
@@ -49,6 +50,7 @@ export const routes = [
           { path: 'settings/statuses', element: <DictionaryPage config={DICTIONARIES.statuses} /> },
           { path: 'settings/units', element: <DictionaryPage config={DICTIONARIES.units} /> },
           { path: 'settings/password', element: <PasswordSettingsPage /> },
+          { path: 'settings/backup', element: <BackupPage /> },
           ...(StyleGuide
             ? [
                 {

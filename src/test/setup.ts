@@ -11,3 +11,8 @@ afterEach(() => {
 
 // jsdom не прокручує: ScrollRestoration викликає window.scrollTo
 window.scrollTo = () => {}
+
+// У jsdom немає Element.scrollIntoView. «Склад → Поповнити» прокручує до списку в
+// requestAnimationFrame — інколи вже після кінця тесту, і тоді прогін падав з «not a function».
+// Лише для тестів (цей файл підключає тільки Vitest) і лише якщо функції немає.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {}

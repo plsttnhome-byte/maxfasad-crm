@@ -43,6 +43,7 @@ export type Database = {
         Row: {
           company_name: string
           created_at: string
+          last_backup_at: string | null
           logo_path: string | null
           owner_id: string
           phone: string
@@ -53,6 +54,7 @@ export type Database = {
         Insert: {
           company_name?: string
           created_at?: string
+          last_backup_at?: string | null
           logo_path?: string | null
           owner_id?: string
           phone?: string
@@ -62,6 +64,7 @@ export type Database = {
         Update: {
           company_name?: string
           created_at?: string
+          last_backup_at?: string | null
           logo_path?: string | null
           owner_id?: string
           phone?: string

@@ -24,6 +24,7 @@ import { backState } from '@/lib/back'
 import { formatMoney, formatQty, todayKyiv } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { cn } from '@/lib/utils'
+import { BackupReminder } from '../backup/backup-page'
 import { useOperations } from '../finance/api'
 import { FIRST_MONTH, periodTitle } from '../finance/period'
 import { useObjectSummaries } from '../objects/api'
@@ -73,6 +74,7 @@ export function HomePage() {
   return (
     <div className="grid gap-5">
       <PageHeader title="Головна" />
+      <BackupReminder />
       <MonthSwitcher ym={ym} canPrev={ym > FIRST_MONTH} canNext={ym < currentYm} onChange={setYm} />
       <QuickActions />
 

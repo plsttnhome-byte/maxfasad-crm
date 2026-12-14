@@ -30,6 +30,12 @@ const LINKS = [
     icon: ListChecks,
   },
   { to: '/settings/units', label: 'Одиниці виміру', hint: 'шт, м², відро…', icon: Ruler },
+  {
+    to: '/settings/backup',
+    label: 'Резервна копія',
+    hint: 'Файл з усіма даними й фото',
+    icon: DatabaseBackup,
+  },
   { to: '/settings/password', label: 'Пароль', hint: 'Змінити пароль входу', icon: KeyRound },
 ]
 
@@ -42,12 +48,6 @@ export function SettingsPage() {
         {LINKS.map(({ to, label, hint, icon }) => (
           <ListRow key={to} to={to} icon={icon} title={label} subtitle={hint} chevron />
         ))}
-        <ListRow
-          icon={DatabaseBackup}
-          title="Резервна копія"
-          subtitle="З'явиться на етапі 9"
-          muted
-        />
       </RowList>
       <Button variant="outline" size="lg" className="mt-4 w-full md:w-auto" onClick={signOut}>
         <LogOut /> Вийти
