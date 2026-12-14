@@ -290,7 +290,8 @@ function ActiveObjects() {
       ) : (
         <ul className="divide-y">
           {active.slice(0, MAX_OBJECTS).map((o) => {
-            const price = o.price === null ? null : toKopecks(o.price)
+            // загальна сума для клієнта (матеріали її не змінюють)
+            const price = o.total_price === null ? null : toKopecks(o.total_price)
             const paid = toKopecks(o.paid)
             return (
               <li key={o.id}>

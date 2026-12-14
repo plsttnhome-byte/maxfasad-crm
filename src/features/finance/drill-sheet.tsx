@@ -278,6 +278,11 @@ export function WorksSheet({
                         <CostCell label="Матеріали" value={c?.materials ?? null} minus />
                         <CostCell label="Витрати" value={c?.expenses ?? null} minus />
                       </span>
+                      {c !== undefined && c.markup !== 0 && (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          Заробіток на матеріалах {formatMoney(c.markup)} — уже в прибутку
+                        </span>
+                      )}
                     </Link>
                   </li>
                 )

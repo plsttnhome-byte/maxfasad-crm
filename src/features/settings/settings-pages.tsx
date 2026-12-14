@@ -1,5 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Building, DatabaseBackup, KeyRound, ListChecks, LogOut, Ruler, Tags } from 'lucide-react'
+import {
+  Building,
+  DatabaseBackup,
+  KeyRound,
+  ListChecks,
+  LogOut,
+  Percent,
+  Ruler,
+  Tags,
+} from 'lucide-react'
 import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 
@@ -13,10 +22,22 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/c
 import { Input } from '@/components/ui/input'
 import { errorMessage } from '@/lib/errors'
 import { NewPasswordForm } from '../auth/auth-pages'
-import { useCompanySettings, useSaveCompanySettings } from './api'
+import { parsePercent, percentToInput } from '@/lib/calc/markup'
+import {
+  useCompanySettings,
+  useDefaultMarkup,
+  useSaveCompanySettings,
+  useSaveDefaultMarkup,
+} from './api'
 
 const LINKS = [
   { to: '/settings/company', label: 'Компанія', hint: 'Назва й телефон', icon: Building },
+  {
+    to: '/settings/markup',
+    label: 'Націнка на матеріали',
+    hint: 'Типова для кожного нового матеріалу',
+    icon: Percent,
+  },
   {
     to: '/settings/categories',
     label: 'Категорії витрат',
@@ -122,6 +143,82 @@ export function CompanySettingsPage() {
               <FieldError errors={[errors.phone]} />
               <FieldDescription>
                 Назва й телефон з'являться в надрукованому кошторисі.
+              </FieldDescription>
+            </Field>
+            <FieldError errors={[errors.root]} />
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full md:w-auto"
+              disabled={isSubmitting || !isDirty}
+            >
+              Зберегти
+            </Button>
+          </FieldGroup>
+        </form>
+      )}
+    </div>
+  )
+}
+
+const markupSchema = z.object({
+  percent: z
+    .string()
+    .trim()
+    .refine(
+      (v) => parsePercent(v) !== null,
+      'Від 0 до 1000, до двох знаків після коми: 30 або 12,5',
+    ),
+})
+
+/** Типова націнка: підставляється в кожен новий запис матеріалу; на вже додані не впливає. */
+export function MarkupSettingsPage() {
+  const query = useDefaultMarkup()
+  const save = useSaveDefaultMarkup()
+  const form = useForm<z.infer<typeof markupSchema>>({
+    resolver: zodResolver(markupSchema),
+    defaultValues: { percent: '' },
+  })
+
+  const { reset } = form
+  useEffect(() => {
+    if (query.data !== undefined) reset({ percent: percentToInput(query.data) })
+  }, [query.data, reset])
+
+  const onSubmit = form.handleSubmit((values) =>
+    save.mutateAsync(parsePercent(values.percent) ?? 0).then(
+      () => toast.success('Збережено'),
+      (error: unknown) => form.setError('root', { message: errorMessage(error) }),
+    ),
+  )
+
+  const { errors, isSubmitting, isDirty } = form.formState
+  return (
+    <div>
+      <PageHeader title="Націнка на матеріали" back={{ to: '/settings', label: 'Налаштування' }} />
+      {query.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errorMessage(query.error)}
+        </p>
+      ) : (
+        <form
+          onSubmit={onSubmit}
+          noValidate
+          className="rounded-xl border bg-card p-4 md:max-w-xl md:p-5"
+        >
+          <FieldGroup>
+            <Field data-invalid={Boolean(errors.percent)}>
+              <FieldLabel htmlFor="default_markup">Типова націнка, %</FieldLabel>
+              <Input
+                id="default_markup"
+                inputMode="decimal"
+                disabled={query.isPending}
+                {...form.register('percent')}
+              />
+              <FieldError errors={[errors.percent]} />
+              <FieldDescription>
+                Підставляється в кожне нове додавання матеріалу на об'єкт; у самому записі її можна
+                змінити. Зміна тут не впливає на вже додані матеріали.
               </FieldDescription>
             </Field>
             <FieldError errors={[errors.root]} />

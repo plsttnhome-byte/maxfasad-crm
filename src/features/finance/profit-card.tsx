@@ -48,13 +48,17 @@ function useWorksHint(objects: readonly TopObject[], cur: Overview): string {
   if (!costs.data) return `${head} · ${margin}`
   let materials = 0
   let expenses = 0
+  let markup = 0
   for (const o of objects) {
     const c = costs.data.get(o.objectId)
     materials += c?.materials ?? 0
     expenses += c?.expenses ?? 0
+    markup += c?.markup ?? 0
   }
   const on = objects.length === 1 ? "на об'єкт" : "на об'єкти"
-  return `${head}: ${bare(p.worksRevenue)} − матеріали ${bare(materials)} − витрати ${on} ${bare(expenses)} · ${margin}`
+  // заробіток на матеріалах уже в прибутку — лише пояснення, не окремий доданок
+  const ofMarkup = markup !== 0 ? ` · заробіток на матеріалах ${bare(markup)} (уже в прибутку)` : ''
+  return `${head}: ${bare(p.worksRevenue)} − матеріали ${bare(materials)} − витрати ${on} ${bare(expenses)} · ${margin}${ofMarkup}`
 }
 
 /**

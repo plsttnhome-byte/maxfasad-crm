@@ -5,12 +5,28 @@ import { formatMoney } from '@/lib/format'
 import { db } from '@/lib/supabase'
 import type { ObjectRow } from './api'
 
-/** Завершити об'єкт — лише функцією `complete_object` (база фіксує фінальний результат). */
+/**
+ * Завершити об'єкт — лише функцією `complete_object` (база фіксує фінальний результат до копійки).
+ * `percents` — відсотки записів, змінені у вікні завершення: { id запису: відсоток }; решта — як у
+ * записах.
+ */
 export function useCompleteObject() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (objectId: string) => {
-      const { error } = await db().rpc('complete_object', { p_object_id: objectId })
+    mutationFn: async ({
+      objectId,
+      percents,
+    }: {
+      objectId: string
+      /** { id запису: { percent } | { price } } — змінене у вікні. */
+      percents?: Record<string, { percent: number } | { price: number }>
+    }) => {
+      const { error } = await db().rpc(
+        'complete_object',
+        percents === undefined
+          ? { p_object_id: objectId }
+          : { p_object_id: objectId, p_percents: percents },
+      )
       if (error) throw error
     },
     onSettled: () =>
@@ -23,7 +39,7 @@ export function useCompleteObject() {
 }
 
 /**
- * Виправити вартість робіт завершеного об'єкта — лише функцією `correct_completed_price`:
+ * Виправити загальну суму завершеного об'єкта — лише функцією `correct_completed_price`:
  * фінальний знімок не змінюється, різниця йде у виправлення місяця зміни (одне місце розрахунку).
  */
 export function useCorrectCompletedPrice() {
@@ -46,14 +62,14 @@ export function useCorrectCompletedPrice() {
 
 export type CorrectionRow = {
   id: string
-  /** Що виправлено: вартість робіт, матеріали чи інша витрата. */
+  /** Що виправлено: загальна сума, матеріали чи інша витрата. */
   target: 'price' | 'materials' | 'expenses'
   title: string
   detail: string
   /** Київська дата зміни, `YYYY-MM-DD`. */
   kyivDate: string
   source: 'user' | 'recost'
-  /** Виправлення прибутку (копійки): для витрат — старе − нове, для вартості робіт — нове − старе. */
+  /** Виправлення прибутку (копійки): для витрат — старе − нове, для загальної суми — нове − старе. */
   amount: number
 }
 
@@ -84,7 +100,7 @@ export function useObjectCorrections(o: Pick<ObjectRow, 'id' | 'completed_at'>) 
           return {
             id: c.id,
             target: 'price' as const,
-            title: 'Вартість робіт',
+            title: 'Загальна сума',
             detail: `${formatMoney(c.oldValue ?? 0)} → ${formatMoney(c.newValue ?? 0)}`,
             kyivDate: c.date,
             source: 'user' as const,

@@ -220,6 +220,7 @@ export function ConfirmDialog({
   onConfirm,
   children,
   consequenceLabel = 'Що зміниться:',
+  confirmDisabled = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -233,10 +234,25 @@ export function ConfirmDialog({
   children?: ReactNode
   /** Підпис перед поясненням; для «чому не можна» — «Чому:». */
   consequenceLabel?: string
+  /** Кнопка підтвердження недоступна (наприклад, у вікні неправильне значення). */
+  confirmDisabled?: boolean
 }) {
+  const desktop = useIsDesktop()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-2xl p-5 sm:max-w-md">
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto rounded-2xl p-5 sm:max-w-md"
+        // Телефон: як у FormSheet — фокус на саме вікно, а не в перше поле (у вікні завершення —
+        // відсоток націнки), щоб iPhone не відкривав клавіатуру сам. Комп'ютер — як було.
+        onOpenAutoFocus={
+          desktop
+            ? undefined
+            : (e) => {
+                e.preventDefault()
+                ;(e.currentTarget as HTMLElement | null)?.focus()
+              }
+        }
+      >
         <DialogHeader>
           <DialogTitle className="font-display text-lg font-semibold">{title}</DialogTitle>
           <DialogDescription className="text-sm text-foreground">
@@ -253,7 +269,7 @@ export function ConfirmDialog({
           <Button
             size="lg"
             variant={destructive ? 'destructive' : 'default'}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

@@ -29,7 +29,7 @@ export function opTitle(o: Op): string {
     case 'completion':
       return `Завершено · ${o.objectAddress ?? ''}`
     case 'correction':
-      return `Виправлення · ${o.sourceTable === 'objects' ? 'вартість робіт' : (o.categoryName ?? o.itemName ?? '')}`
+      return `Виправлення · ${o.sourceTable === 'objects' ? 'загальна сума' : (o.categoryName ?? o.itemName ?? '')}`
     case 'adjustment':
       // старі скасовані перерахунки зберігають свою назву
       return o.title === 'count'
@@ -67,7 +67,7 @@ export function opDetails(o: Op, units?: UnitLookup): string {
       if (o.qty !== null) parts.push(`${qtyText(o, units)} → ${o.objectAddress ?? ''}`)
       break
     case 'completion':
-      parts.push(`вартість робіт ${formatMoney(o.revenue)}`)
+      parts.push(`загальна сума ${formatMoney(o.revenue)}`)
       if (o.party) parts.push(o.party)
       break
     case 'correction':

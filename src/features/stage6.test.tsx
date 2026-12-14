@@ -22,6 +22,7 @@ const DATA: Record<string, unknown[]> = {
       address: 'вул. Завершена 1',
       client_name: 'Петро',
       price: 100000,
+      total_price: 100000,
       cost_total: 4750,
       materials_total: 1650,
       expenses_total: 3100,
@@ -245,10 +246,10 @@ describe("вікно завершення об'єкта", () => {
     const dialog = await screen.findByRole('dialog')
     const text = dialog.textContent ?? ''
     const order = [
-      'Вартість робіт',
+      'Загальна сума для клієнта',
       'Отримано оплат',
       'Залишилось отримати',
-      'Матеріали',
+      'Витрати на матеріали',
       'Інші витрати',
       'Собівартість',
       'Фінальний прибуток',
@@ -348,7 +349,7 @@ describe("завершений об'єкт", () => {
 
   it('деталізація: поточні суми (знімок ± виправлення), блоки згорнуті', async () => {
     wrap(<FinalResultSection o={completed} onShowCorrections={() => {}} />)
-    const materials = screen.getByText('Матеріали').closest('details')!
+    const materials = screen.getByText('Витрати на матеріали').closest('details')!
     const other = screen.getByText('Інші витрати').closest('details')!
     expect(materials).not.toHaveAttribute('open')
     expect(other).not.toHaveAttribute('open')
@@ -356,7 +357,7 @@ describe("завершений об'єкт", () => {
     expect(await within(materials).findByText(/^1\s100 грн$/)).toBeInTheDocument()
     expect(within(other).getByText(/^2\s800 грн$/)).toBeInTheDocument()
     expect(screen.getByText(/^3\s900 грн$/)).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Матеріали'))
+    fireEvent.click(screen.getByText('Витрати на матеріали'))
     expect(materials).toHaveAttribute('open')
     expect(await within(materials).findByText(/Штукатурка/)).toBeInTheDocument()
     expect(within(materials).getByText(/2 мішок/)).toBeInTheDocument()
@@ -378,7 +379,7 @@ describe("завершений об'єкт", () => {
       expect((await screen.findAllByText(/^86\s100 грн$/))[0]).toHaveClass('text-[28px]')
       expect(screen.getAllByText(/^90\s000 грн$/).length).toBeGreaterThan(0)
       expect(screen.getByText('3 · показати ›')).toBeInTheDocument()
-      expect(screen.getByText('Вартість робіт', { selector: 'li span' })).toBeInTheDocument()
+      expect(screen.getByText('Загальна сума', { selector: 'li span' })).toBeInTheDocument()
       expect(screen.getByText(/100\s000 грн → 90\s000 грн/)).toBeInTheDocument()
       expect(screen.getAllByText(/−10\s000 грн/).length).toBeGreaterThan(0)
     } finally {
@@ -389,8 +390,8 @@ describe("завершений об'єкт", () => {
   it('виправити вартість: окрема дія → сума → підтвердження «було → стане» → функція бази', async () => {
     wrap(<FinalResultSection o={completed} onShowCorrections={() => {}} />)
     await screen.findAllByText(/^96\s100 грн$/)
-    fireEvent.click(screen.getByRole('button', { name: /Виправити вартість робіт/ }))
-    const input = await screen.findByLabelText('Правильна вартість робіт')
+    fireEvent.click(screen.getByRole('button', { name: /Виправити загальну суму/ }))
+    const input = await screen.findByLabelText('Правильна загальна сума для клієнта')
 
     // та сама сума — далі не пускає
     fireEvent.change(input, { target: { value: '100000' } })
@@ -399,7 +400,7 @@ describe("завершений об'єкт", () => {
 
     fireEvent.change(input, { target: { value: '12 000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Далі' }))
-    const confirm = await screen.findByRole('dialog', { name: 'Виправити вартість робіт?' })
+    const confirm = await screen.findByRole('dialog', { name: 'Виправити загальну суму?' })
     expect(within(confirm).getByText(/^100\s000 грн$/)).toBeInTheDocument()
     expect(within(confirm).getByText(/^12\s000 грн$/)).toBeInTheDocument()
     expect(within(confirm).getByText(/^−88\s000 грн$/)).toBeInTheDocument()
@@ -409,12 +410,14 @@ describe("завершений об'єкт", () => {
 
     // «Назад» — повертає до суми, нічого не змінено
     fireEvent.click(within(confirm).getByRole('button', { name: 'Назад' }))
-    expect(await screen.findByLabelText('Правильна вартість робіт')).toHaveValue('12 000')
+    expect(await screen.findByLabelText('Правильна загальна сума для клієнта')).toHaveValue(
+      '12 000',
+    )
     expect(rpc).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Далі' }))
     fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Виправити вартість робіт?' })).getByRole(
+      within(await screen.findByRole('dialog', { name: 'Виправити загальну суму?' })).getByRole(
         'button',
         { name: 'Так, виправити' },
       ),
@@ -432,7 +435,7 @@ describe("завершений об'єкт", () => {
     wrap(
       <FinalResultSection o={{ ...completed, archived_at: '2026-11-25T10:00:00Z' } as ObjectRow} />,
     )
-    expect(screen.getByRole('button', { name: /Виправити вартість робіт/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Виправити загальну суму/ })).toBeDisabled()
     expect(screen.getByText(/поверніть його з архіву/)).toBeInTheDocument()
   })
 

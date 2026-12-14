@@ -1,4 +1,5 @@
 import { ChevronDown, Ellipsis, Package, Pencil, Plus, Receipt, XCircle } from 'lucide-react'
+import { formatMarkupPercent } from '@/lib/calc/markup'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { StatusPill } from '@/components/shared/blocks'
@@ -14,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { type CostEntry, type CostRow, toCostEntries, toCostRows } from '@/lib/calc/costs'
-import { formatCount, formatDate, formatQty } from '@/lib/format'
+import { formatCount, formatDate, formatMoneyExact, formatQty } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { useObjectExpenses } from '../expenses/api'
@@ -329,8 +330,17 @@ function CostRow({
 }) {
   const material = e.kind === 'material'
   const Icon = material ? Package : Receipt
+  // свій відсоток націнки кожного запису матеріалу (собівартість справа — без націнки)
+  // спосіб ціни для клієнта кожного запису матеріалу (собівартість справа — без націнки)
+  const markup = !material
+    ? ''
+    : e.clientUnitPrice !== null
+      ? `для клієнта ${formatMoneyExact(e.clientUnitPrice)}/${e.unit || 'од.'}`
+      : e.markupPercent !== null
+        ? `націнка ${formatMarkupPercent(e.markupPercent)}`
+        : ''
   const subtitle = material
-    ? [`${formatQty(e.qty ?? 0)} ${e.unit}`.trim(), formatDate(e.date)]
+    ? [`${formatQty(e.qty ?? 0)} ${e.unit}`.trim(), formatDate(e.date), markup]
     : [e.detail, formatDate(e.date)]
   return (
     <li className="flex min-w-0 items-center">
@@ -362,6 +372,7 @@ function CostRow({
               <span className="text-muted-foreground">
                 {`${formatQty(e.qty ?? 0)} ${e.unit}`.trim()}
               </span>
+              {markup && <span className="text-muted-foreground">{markup}</span>}
               {e.cancelled && <StatusPill tone="muted">Скасовано</StatusPill>}
             </span>
           ) : (

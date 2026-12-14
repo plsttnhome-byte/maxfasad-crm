@@ -127,7 +127,15 @@ export function reportCsv(args: {
   if (top.length > 0) {
     rows.push(
       [],
-      ["Закінчені об'єкти", 'Ціна', 'Матеріали', "Витрати на об'єкт", 'Прибуток', 'Маржа'],
+      [
+        "Закінчені об'єкти",
+        'Ціна',
+        'Матеріали',
+        "Витрати на об'єкт",
+        'Прибуток',
+        'Маржа',
+        'Заробіток на матеріалах (уже в прибутку)',
+      ],
     )
     for (const t of top) {
       const c = costs?.get(t.objectId)
@@ -138,6 +146,7 @@ export function reportCsv(args: {
         c ? csvNumber(c.expenses) : '',
         csvNumber(t.profit),
         formatPercent(t.margin),
+        c ? csvNumber(c.markup) : '',
       ])
     }
   }

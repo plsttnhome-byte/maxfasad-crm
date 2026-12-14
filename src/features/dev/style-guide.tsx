@@ -99,11 +99,11 @@ export function StyleGuide() {
           <LayerBar {...LOSS} className="my-3" />
           <LayerLegend {...LOSS} />
           <p className="mt-2 text-xs text-muted-foreground">
-            Риска — вартість робіт; червоне штрихування — на скільки витрати її перевищили.
+            Риска — загальна сума; червоне штрихування — на скільки витрати її перевищили.
           </p>
         </Section>
-        <Section title="Без вартості робіт">
-          <span className="text-sm font-semibold">Вкажіть вартість робіт</span>
+        <Section title="Без загальної суми">
+          <span className="text-sm font-semibold">Вкажіть загальну суму</span>
           <LayerBar {...NO_PRICE} className="my-3" />
           <LayerLegend {...NO_PRICE} />
         </Section>

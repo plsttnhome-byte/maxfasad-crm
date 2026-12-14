@@ -127,7 +127,87 @@ export function load(file) {
       fail(`Фото ${p.storage_path}: розмір ${bytes.length}, у копії ${entry.size}`)
     return { path: p.storage_path, bytes }
   })
-  return { data, photos }
+  // the archive is checked as it was written; then an older data format is brought to the current one
+  const converted = convertFormat(data)
+  return { data: converted.data, photos, convertedFrom: converted.from }
+}
+
+const USAGE_MARKUP = '20261214180000_usage_markup'
+const TOTAL_PRICE = '20261215150000_object_total_price'
+
+/**
+ * Data formats that later migrations changed in a way a plain restore cannot follow (test copies only —
+ * these formats existed for one day in the test project). Steps run in order:
+ *  1. 20261214120000 (one percent per object) → 20261214180000 (percent per material record):
+ *     objects.markup_percent → objects.materials_billed (= had a percent), and every active record of
+ *     such an object gets that percent; objects.markup_percent / final_markup_percent are removed.
+ *  2. 20261214180000…20261215090000 (materials billed on top of the work price) → 20261215150000 (price =
+ *     the total agreed with the client): for an object with materials_billed, price := its total for the
+ *     client — completed: price + final_materials_cost + final_markup_amount; active: price + Σ client
+ *     price of its active records (cost + round(cost × % / 100) or round(qty × unit price)); then
+ *     materials_billed is removed. Exactly what migration 20261215150000 does to the same rows.
+ * The fixed final_* amounts stay. The copy's own checks (counts, totals) were made before; they do not
+ * depend on these columns. Returns { data, from } — `from` is the original version, else null.
+ *
+ * The format is recognised by the DATA (which columns the rows have), not by latest_migration: the copy
+ * writes the version of the app's code, which can be older than the database it was made from (a
+ * migration applied before the new code was deployed / the dev server restarted). A copy whose label
+ * is older than its data must not be converted as the older format.
+ */
+export function convertFormat(data) {
+  const from = data.latest_migration
+  let out = data
+  const objectsHave = (key) => (out.tables.objects ?? []).some((o) => key in o)
+  if (objectsHave('markup_percent')) {
+    const percent = new Map()
+    const objects = out.tables.objects.map((o) => {
+      const { markup_percent: p = null, final_markup_percent: _f, ...rest } = o
+      percent.set(o.id, p)
+      return { ...rest, materials_billed: p !== null }
+    })
+    const usages = out.tables.usages.map((u) => ({
+      ...u,
+      markup_percent: u.cancelled_at === null ? (percent.get(u.object_id) ?? null) : null,
+    }))
+    out = { ...out, latest_migration: USAGE_MARKUP, tables: { ...out.tables, objects, usages } }
+  }
+  if (objectsHave('materials_billed')) {
+    const objects = out.tables.objects.map((o) => {
+      const { materials_billed: billed = false, ...rest } = o
+      if (!billed || o.price === null || o.price === undefined) return rest
+      let addK
+      if (o.completed_at) {
+        addK = kop(o.final_materials_cost ?? 0) + kop(o.final_markup_amount ?? 0)
+      } else {
+        addK = out.tables.usages
+          .filter((u) => u.object_id === o.id && u.cancelled_at === null)
+          .reduce((sum, u) => sum + clientAmountK(u), 0)
+      }
+      return { ...rest, price: (kop(o.price) + addK) / 100 }
+    })
+    out = { ...out, latest_migration: TOTAL_PRICE, tables: { ...out.tables, objects } }
+  }
+  return out === data ? { data, from: null } : { data: out, from }
+}
+
+/** Client price of one material record, kopecks — the rule of usage_client_amount (numeric round). */
+function clientAmountK(u) {
+  const roundDiv = (n, d) => {
+    const q = n / d
+    const r = n % d
+    const absR = r < 0n ? -r : r
+    return absR * 2n >= d ? q + (n < 0n ? -1n : 1n) : q
+  }
+  const cost = BigInt(kop(u.total_cost ?? 0))
+  if (u.client_unit_price !== null && u.client_unit_price !== undefined) {
+    const qtyMilli = BigInt(Math.round(Number(u.qty) * 1000))
+    return Number(roundDiv(qtyMilli * BigInt(kop(u.client_unit_price)), 1000n))
+  }
+  if (u.markup_percent !== null && u.markup_percent !== undefined) {
+    const hundredths = BigInt(Math.round(Number(u.markup_percent) * 100))
+    return Number(cost + roundDiv(cost * hundredths, 10000n))
+  }
+  return Number(cost)
 }
 
 /** The backup's records moved to another owner: every occurrence of the old owner id (owner_id
@@ -235,9 +315,13 @@ export function checkCompatibility({ backupMigration, backupTables, local, appli
     reasons.push(`У базі є міграції, яких немає в цьому коді: ${unknown.join(', ')}.`)
   if (reasons.length) return { ok: false, reasons, newer: [] }
 
-  // migrations after the backup: they must not change data (they never ran on the backup's records)
+  // migrations after the backup: they must not change data (they never ran on the backup's records),
+  // unless the migration says its changes only touch rows of versions newer than the backup
+  // («-- restore-safe-before: <version>»: backups older than <version> are not affected)
   const newer = local.filter((m) => m.version > version)
   for (const m of newer) {
+    const safeBefore = /--\s*restore-safe-before:\s*(\d{14})/.exec(m.sql)?.[1]
+    if (safeBefore && version < safeBefore) continue
     const changes = dataChanges(m.sql)
     if (changes.length)
       reasons.push(

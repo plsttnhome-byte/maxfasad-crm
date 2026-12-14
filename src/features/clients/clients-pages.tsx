@@ -148,7 +148,10 @@ export function ClientPage() {
   const totals = useMemo(
     () =>
       own.reduce(
-        (acc, o) => ({ work: acc.work + toKopecks(o.price), paid: acc.paid + toKopecks(o.paid) }),
+        (acc, o) => ({
+          work: acc.work + toKopecks(o.total_price),
+          paid: acc.paid + toKopecks(o.paid),
+        }),
         { work: 0, paid: 0 },
       ),
     [own],
@@ -262,7 +265,7 @@ export function ClientPage() {
           <Section title="Разом">
             <dl className="grid gap-2 text-sm">
               <div className="flex justify-between gap-3">
-                <dt>Вартість робіт</dt>
+                <dt>Загальна сума для клієнта</dt>
                 <dd>
                   <Money value={totals.work} size="sm" />
                 </dd>

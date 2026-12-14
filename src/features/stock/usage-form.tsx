@@ -10,21 +10,26 @@ import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { formatMarkupPercent, percentToInput } from '@/lib/calc/markup'
 import { shortageQty } from '@/lib/calc/stock'
 import { errorMessage, stockErrorHint } from '@/lib/errors'
 import {
   decimalToInput,
   formatCount,
   formatDate,
+  formatMoneyExact,
   formatQty,
   parseDecimal,
   todayKyiv,
 } from '@/lib/format'
-import { toKopecks } from '@/lib/money'
+import { toHryvnias, toKopecks } from '@/lib/money'
 import { sameValue, useSettled } from '@/lib/use-settled'
 import { CostBreakdown } from './adjustment-calc'
 import { toCalcLines } from './adjustments'
 import { objectState, useObjectSummaries, objectLabel } from '../objects/api'
+import { useDefaultMarkup } from '../settings/api'
+import { MarkupWayField } from '../objects/markup-way'
+import { parseWay, wayOfRecord } from '../objects/markup-way-calc'
 import {
   type StockRow,
   type UsagePreviewArgs,
@@ -48,6 +53,10 @@ const schema = z.object({
     ),
   date: z.string().min(1, 'Вкажіть дату'),
   comment: z.string().trim().max(500, 'Не більше 500 символів'),
+  // націнка цього запису; перевіряється під час збереження (потрібна лише на об'єкті з націнкою)
+  markup: z.string(),
+  // спосіб: відсоток або ціна для клієнта за одиницю (міграція 20261215090000)
+  way: z.enum(['percent', 'price']),
 })
 type Values = z.infer<typeof schema>
 
@@ -84,6 +93,8 @@ export function UsageFormSheet({
       qty: '',
       date: todayKyiv(),
       comment: '',
+      markup: '',
+      way: 'percent',
     },
   })
   const { reset, control, setValue } = form
@@ -98,6 +109,8 @@ export function UsageFormSheet({
             qty: decimalToInput(usage.qty),
             date: usage.date ?? todayKyiv(),
             comment: usage.comment ?? '',
+            markup: '',
+            way: 'percent',
           }
         : {
             object_id: objectId ?? '',
@@ -105,15 +118,21 @@ export function UsageFormSheet({
             qty: '',
             date: todayKyiv(),
             comment: '',
+            markup: '',
+            way: 'percent',
           },
     )
   }, [open, usage, objectId, itemId, reset])
 
-  const [objectValue, itemValue, qtyValue, dateValue] = useWatch({
+  const [objectValue, itemValue, qtyValue, dateValue, markupValue, wayValue] = useWatch({
     control,
-    name: ['object_id', 'item_id', 'qty', 'date'],
+    name: ['object_id', 'item_id', 'qty', 'date', 'markup', 'way'],
   })
   const objectUsages = useObjectUsages(objectValue || undefined)
+  // запис, що змінюється, з таблиці (там його відсоток); у формі зміни він — на початковому об'єкті
+  const ownUsages = useObjectUsages(usage?.object_id ?? undefined)
+  const ownRecord = usage ? (ownUsages.data ?? []).find((u) => u.id === usage.id) : undefined
+  const defaultMarkup = useDefaultMarkup()
   const item = (items.data ?? []).find((i) => i.id === itemValue)
   const unit = item?.unit?.name ?? ''
 
@@ -148,6 +167,27 @@ export function UsageFormSheet({
     [objects.data, usage?.object_id],
   )
   const summary = choices.find((o) => o.id === objectValue)
+  // націнка — лише на об'єкті, де матеріали оплачуються окремо (не старий розрахунок)
+  // спосіб ціни для клієнта — у кожного запису на будь-якому об'єкті (міграція 20261215150000)
+  const billed = Boolean(summary)
+
+  // спосіб і значення в полі: зміна запису — його власні (відсоток або ціна); новий запис — типовий
+  // відсоток з Налаштувань. Лише поки поле не чіпали (setValue, не reset), введене не перезаписується.
+  const start =
+    usage && ownRecord
+      ? wayOfRecord(ownRecord)
+      : !usage && defaultMarkup.data !== null && defaultMarkup.data !== undefined
+        ? { way: 'percent' as const, text: percentToInput(defaultMarkup.data) }
+        : null
+  const startWay = start?.way
+  const startText = start?.text
+  useEffect(() => {
+    if (!open || startWay === undefined || startText === undefined || startText === '') return
+    if (form.getFieldState('markup').isDirty || form.getValues('markup') !== '') return
+    setValue('way', startWay)
+    setValue('markup', startText)
+  }, [open, startWay, startText, form, setValue])
+  const way = { way: wayValue ?? 'percent', text: markupValue ?? '' }
 
   // Матеріал завершеного об'єкта: змінюється лише кількість; різниця собівартості — виправлення
   const completedObject = usage
@@ -179,10 +219,12 @@ export function UsageFormSheet({
   const estimate = exactData ? toKopecks(exactData.total) : null
 
   const replaced = target && target.object_id === objectValue ? toKopecks(target.cost) : 0
-  const priceK = summary?.price === null || !summary ? null : toKopecks(summary.price)
   const materialsBefore = toKopecks(summary?.materials_total ?? 0)
   const expensesK = toKopecks(summary?.expenses_total ?? 0)
   const materialsAfter = materialsBefore - replaced + (estimate ?? 0)
+  // загальна сума для клієнта не змінюється від матеріалів: прибуток = сума − закупівля − витрати,
+  // тож новий матеріал зменшує прибуток на свою закупівлю (заробіток на ньому вже всередині суми)
+  const priceK = !summary || summary.price === null ? null : toKopecks(summary.total_price)
   const profitBefore = priceK === null ? null : priceK - materialsBefore - expensesK
   const profitAfter = priceK === null ? null : priceK - materialsAfter - expensesK
 
@@ -222,6 +264,18 @@ export function UsageFormSheet({
               form.setError('root', { message: stockErrorHint(errorMessage(error), 'usage') }),
           )
       }
+      // спосіб запису: на об'єкті з націнкою — з поля (порожнє — база візьме спосіб запису чи типовий %)
+      const chosen =
+        billed && v.markup.trim() !== '' ? parseWay({ way: v.way, text: v.markup }) : undefined
+      if (chosen === null) {
+        form.setError('markup', {
+          message:
+            v.way === 'percent'
+              ? 'Від 0 до 1000, до двох знаків: 30 або 12,5'
+              : 'Ціна у форматі 400 або 400,50',
+        })
+        return
+      }
       return save
         .mutateAsync({
           id: target?.id || undefined,
@@ -231,13 +285,26 @@ export function UsageFormSheet({
             qty: parseDecimal(v.qty, 3) ?? '0',
             date: v.date,
             comment: v.comment,
+            ...(chosen === undefined
+              ? {}
+              : chosen.unitPrice !== null
+                ? { client_unit_price: toHryvnias(chosen.unitPrice) }
+                : { markup_percent: chosen.percent }),
           },
         })
         .then(
           () => {
             toast.success(target ? 'Кількість змінено' : "Записано на об'єкт")
             if (addAnother) {
-              reset({ ...v, item_id: '', qty: '', comment: '' })
+              // наступний запис — знову з типовою націнкою (а не з відсотком попереднього)
+              reset({
+                ...v,
+                item_id: '',
+                qty: '',
+                comment: '',
+                markup: percentToInput(defaultMarkup.data ?? null),
+                way: 'percent',
+              })
             } else onOpenChange(false)
           },
           (error: unknown) =>
@@ -388,6 +455,35 @@ export function UsageFormSheet({
               aria-invalid={Boolean(errors.qty) || shortage > 0}
             />
           </FormField>
+
+          {/* націнка — одразу під кількістю: товар → кількість → відсоток → сума для клієнта */}
+          {billed && !locked && (
+            <MarkupWayField
+              id="usage-markup"
+              label="Ціна для клієнта: відсоток або сума"
+              value={way}
+              onChange={(v) => {
+                setValue('way', v.way, { shouldDirty: true })
+                setValue('markup', v.text, { shouldDirty: true })
+                form.clearErrors('markup')
+              }}
+              cost={estimate}
+              qty={Number(qty ?? 0)}
+              unit={unit}
+              invalid={Boolean(errors.markup)}
+              error={errors.markup?.message}
+            />
+          )}
+          {locked &&
+            ownRecord &&
+            (ownRecord.markup_percent !== null || ownRecord.client_unit_price !== null) && (
+              <p className="text-[13px] text-muted-foreground">
+                {ownRecord.client_unit_price !== null
+                  ? `Ціна для клієнта ${formatMoneyExact(toKopecks(ownRecord.client_unit_price))} за ${unit || 'одиницю'}`
+                  : `Націнка ${formatMarkupPercent(Number(ownRecord.markup_percent))}`}{' '}
+                — зафіксовано при завершенні; ціна для клієнта не зміниться.
+              </p>
+            )}
 
           {shortage > 0 && (
             <div className="grid gap-2.5 rounded-xl bg-ochre-soft p-3.5 text-[13px] text-ochre-ink">

@@ -40,9 +40,13 @@ function option(name) {
   const i = process.argv.indexOf(`--${name}`)
   return i > 0 ? process.argv[i + 1] : undefined
 }
-function summary({ data, photos }) {
+function summary({ data, photos, convertedFrom }) {
   const c = data.counts
   console.log(`Копія від ${data.created_at}, версія бази ${data.latest_migration}`)
+  if (convertedFrom)
+    console.log(
+      `Формат копії перетворено з ${convertedFrom} (націнка на об'єкт → націнка на кожен матеріал), суми ті самі`,
+    )
   console.log(
     `Клієнтів ${c.clients}, об'єктів ${c.objects}, товарів ${c.items}; оплат ${c.client_payments}, витрат ${c.expenses}, закупівель ${c.purchases}, використань ${c.usages}, продажів ${c.sales}, списань ${c.stock_adjustments}; фото ${photos.length}`,
   )

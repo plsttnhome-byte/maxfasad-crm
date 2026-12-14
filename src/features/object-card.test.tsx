@@ -22,6 +22,7 @@ const DATA: Record<string, unknown[]> = {
       address: 'вул. Завершена 1',
       name: 'вул. Завершена 1',
       price: 12000,
+      total_price: 12000,
       completed_at: '2026-11-20T10:00:00Z',
       archived_at: null,
       final_price: 12000,
@@ -166,6 +167,7 @@ const object = {
   id: 'obj',
   address: 'вул. Лісова 3',
   price: 60000,
+  total_price: 60000,
   completed_at: null,
   archived_at: null,
 } as unknown as ObjectRow
@@ -651,7 +653,12 @@ describe('завершений об’єкт: оплати й шапка', () =>
       expect(within(block).getAllByText('91,7 %')).toHaveLength(1)
       expect(within(block).queryByText(/з вартості робіт/)).not.toBeInTheDocument()
       // склад собівартості лишився
-      for (const label of ['Вартість робіт', 'Матеріали', 'Інші витрати', 'Собівартість']) {
+      for (const label of [
+        'Загальна сума для клієнта',
+        'Витрати на матеріали',
+        'Інші витрати',
+        'Собівартість',
+      ]) {
         expect(within(block).getByText(label)).toBeInTheDocument()
       }
       // компактна контурна кнопка, не на всю ширину

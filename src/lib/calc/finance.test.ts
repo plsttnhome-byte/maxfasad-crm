@@ -361,7 +361,7 @@ describe('виправлення вартості робіт завершено�
 
   it('назва й деталі рядка у списку операцій', () => {
     const row = ops[2]!
-    expect(opTitle(row)).toBe('Виправлення · вартість робіт')
+    expect(opTitle(row)).toBe('Виправлення · загальна сума')
     expect(opDetails(row)).toMatch(/120\s000 грн → 12\s000 грн/)
   })
 })

@@ -6,10 +6,13 @@ import { ConfirmDialog } from '@/components/shared/form'
 import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
+import { completedObjectMoney, objectMoneyFromSummary } from '@/lib/calc/markup'
 import { errorMessage } from '@/lib/errors'
 import { kyivDateOf } from '@/lib/calc/corrections'
 import { formatDate, formatMoney } from '@/lib/format'
 import { toKopecks } from '@/lib/money'
+import { useObjectUsages } from '../stock/api'
+import { rowsFromSnapshot, rowsFromUsages } from './markup-way-calc'
 import type { ObjectRow, ObjectSummary } from './api'
 import { useCompleteObject, useObjectCorrections } from './completion-api'
 import { MarginBadge, ObjectMoneyList } from './cost-breakdown'
@@ -28,13 +31,29 @@ export function FinalResultSection({
 }) {
   const corrections = useObjectCorrections(o)
   const [correcting, setCorrecting] = useState(false)
-  const fixedPrice = toKopecks(o.final_price)
+  // назви матеріалів для розкладу «для клієнта» (суми — зі знімка при завершенні)
+  const finalUsages = useObjectUsages(o.final_materials ? o.id : undefined)
+  const finalNames = new Map(
+    (finalUsages.data ?? []).map((u) => [
+      u.id,
+      { label: u.item?.name ?? 'Матеріал', unit: u.item?.unit?.name ?? '' },
+    ]),
+  )
   const fixedProfit = toKopecks(o.final_profit)
-  const fix = corrections.byTarget
-  // поточні суми = знімок ± виправлення; прибуток = знімок + Σ виправлень (як у фінансах)
-  const price = fixedPrice + fix.price
-  const materials = toKopecks(o.final_materials_cost) - fix.materials
-  const expenses = toKopecks(o.final_expenses_cost) - fix.expenses
+  // поточні суми = знімок ± виправлення; прибуток = знімок + Σ виправлень (як у фінансах).
+  // Загальна сума змінюється лише виправленням самої суми; заробіток на матеріалах — як зафіксовано.
+  const m = completedObjectMoney({
+    finalPrice: toKopecks(o.final_price),
+    finalMaterials: toKopecks(o.final_materials_cost),
+    finalExpenses: toKopecks(o.final_expenses_cost),
+    finalEarnings:
+      (o.final_markup_amount ?? null) === null ? null : toKopecks(o.final_markup_amount),
+    fix: corrections.byTarget,
+  })
+  const snapshotRows = rowsFromSnapshot(o.final_materials, finalNames)
+  const price = m.total ?? 0
+  const materials = m.materials
+  const expenses = m.expenses
   const profit = fixedProfit + corrections.total
   const corrected = corrections.rows.length > 0
   const archived = Boolean(o.archived_at)
@@ -68,6 +87,17 @@ export function FinalResultSection({
         profit={profit}
         profitLabel="Фінальний прибуток"
         showProfit={false}
+        earnings={
+          (o.final_markup_amount ?? null) === null && snapshotRows.length === 0
+            ? null
+            : {
+                amount: m.earnings,
+                rows: snapshotRows,
+                materialsPrice: m.materialsPrice,
+                materialsBase: toKopecks(o.final_materials_cost),
+                workShare: m.workShare,
+              }
+        }
       />
       {corrected && (
         <div className="mt-4 grid divide-y divide-border/60 rounded-lg bg-muted/40 text-[13px]">
@@ -113,7 +143,7 @@ export function FinalResultSection({
           disabled={archived || corrections.isPending}
           onClick={() => setCorrecting(true)}
         >
-          <Pencil /> Виправити вартість робіт…
+          <Pencil /> Виправити загальну суму…
         </Button>
         {archived && (
           <p className="text-xs text-muted-foreground">
@@ -165,7 +195,11 @@ export function CorrectionsSection({ o }: { o: ObjectRow }) {
   )
 }
 
-/** Вікно завершення: підсумок, нагадування про матеріали, «+ Додати матеріали». */
+/**
+ * Вікно завершення: роботи, матеріали — кожен зі своїм відсотком націнки (можна змінити тут, до
+ * завершення), разом для клієнта, оплати, собівартість і прибуток; нагадування про матеріали.
+ * Розрахунок — ті самі правила, що в complete_object (націнка кожного запису до копійки).
+ */
 export function CompleteObjectDialog({
   open,
   onOpenChange,
@@ -182,40 +216,65 @@ export function CompleteObjectDialog({
   onAddMaterials: () => void
 }) {
   const complete = useCompleteObject()
-  const price = toKopecks(o.price)
-  const materials = toKopecks(summary?.materials_total ?? 0)
+  const usages = useObjectUsages(o.id)
+  // одна система (міграція 20261215150000): фіксується погоджена загальна сума; матеріали її не
+  // змінюють, а заробіток на матеріалах — частина прибутку (розгортається за бажанням)
+  const total = toKopecks(o.price)
   const expenses = toKopecks(summary?.expenses_total ?? 0)
-  const profit = price - materials - expenses
+  const m = objectMoneyFromSummary({
+    total,
+    materials: toKopecks(summary?.materials_total ?? 0),
+    expenses,
+    earnings: toKopecks(summary?.markup_amount ?? 0),
+  })
+  const materials = m.materials
+  const profit = m.profit ?? total - materials - expenses
   const paid = toKopecks(summary?.paid ?? 0)
+  const rows = rowsFromUsages(usages.data ?? [])
+
+  const confirm = () =>
+    complete.mutate(
+      { objectId: o.id },
+      {
+        onSuccess: () => {
+          toast.success("Об'єкт завершено — фінальний прибуток зафіксовано")
+          onOpenChange(false)
+        },
+        onError: (e) => toast.error(errorMessage(e)),
+      },
+    )
 
   return (
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}
       title="Завершити об'єкт?"
-      consequence="результат зафіксується на сьогодні; нових витрат і матеріалів на цей об'єкт не буде, повернення в роботу немає. Пізніше можна виправити вартість робіт, суму витрати чи кількість матеріалу — окремою дією, з записом в історію; різниця піде у виправлення місяця, коли її зробили. Оплати, фото й нотатки — як і раніше."
+      consequence="результат зафіксується на сьогодні; нових витрат і матеріалів на цей об'єкт не буде, повернення в роботу немає. Пізніше можна виправити загальну суму, суму витрати чи кількість матеріалу — окремою дією, з записом в історію; різниця піде у виправлення місяця, коли її зробили. Оплати, фото й нотатки — як і раніше."
       confirmLabel="Завершити"
       cancelLabel="Ще ні"
       pending={complete.isPending}
-      onConfirm={() =>
-        complete.mutate(o.id, {
-          onSuccess: () => {
-            toast.success("Об'єкт завершено — фінальний прибуток зафіксовано")
-            onOpenChange(false)
-          },
-          onError: (e) => toast.error(errorMessage(e)),
-        })
-      }
+      onConfirm={confirm}
     >
       <div className="rounded-xl bg-muted/70 p-3.5">
         <ObjectMoneyList
           objectId={o.id}
-          price={price}
+          price={total}
           paid={paid}
           materials={materials}
           expenses={expenses}
           profit={profit}
           profitLabel="Фінальний прибуток"
+          earnings={
+            rows.length === 0
+              ? null
+              : {
+                  amount: m.earnings,
+                  materialsPrice: m.materialsPrice,
+                  materialsBase: materials,
+                  workShare: m.workShare,
+                  rows,
+                }
+          }
         />
       </div>
       <div className="grid gap-2 rounded-xl bg-info-soft p-3.5 text-[13px] text-info">

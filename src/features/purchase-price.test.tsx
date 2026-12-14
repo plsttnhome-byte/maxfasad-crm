@@ -35,6 +35,7 @@ const OBJECTS = [
     address: 'вул. Шевченка 12',
     client_name: 'Петро',
     price: 100000,
+    total_price: 100000,
     cost_total: 0,
     materials_total: 0,
     expenses_total: 0,

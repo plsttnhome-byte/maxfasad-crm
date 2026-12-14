@@ -34,6 +34,13 @@ export type UsageInput = {
   item_id: string
   qty: string
   comment: string
+  /**
+   * Націнка цього запису, % (міграція 20261214180000). Не передається — база бере відсоток самого
+   * запису, а для нового — типовий з Налаштувань; на об'єкті зі старим розрахунком — не передається.
+   */
+  markup_percent?: number
+  /** Або ціна для клієнта за одиницю, рядком «400.00» (міграція 20261215090000). */
+  client_unit_price?: string
 }
 
 export const stockKeys = {
@@ -593,6 +600,10 @@ export function useSaveUsage() {
         p_item_id: values.item_id,
         p_qty: values.qty as unknown as number,
         p_comment: values.comment,
+        ...(values.markup_percent === undefined ? {} : { p_markup_percent: values.markup_percent }),
+        ...(values.client_unit_price === undefined
+          ? {}
+          : { p_client_unit_price: values.client_unit_price as unknown as number }),
       }
       await confirm('save_usage', args)
       const { data, error } = await db().rpc('save_usage', args)

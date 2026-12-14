@@ -11,7 +11,7 @@ import type { ObjectRow } from './api'
 import { useCorrectCompletedPrice } from './completion-api'
 
 /**
- * Виправлення вартості робіт завершеного об'єкта: два кроки — нова сума, потім окреме
+ * Виправлення загальної суми завершеного об'єкта: два кроки — нова сума, потім окреме
  * підтвердження «було → стане». Завершення й статус не змінюються; різниця — у виправленнях
  * поточного місяця (база: `correct_completed_price`).
  */
@@ -58,7 +58,7 @@ export function CorrectPriceFlow({
           if (!v) close()
           else onOpenChange(true)
         }}
-        title="Виправити вартість робіт"
+        title="Виправити загальну суму"
         description="Об'єкт лишається завершеним. Різниця піде у «Виправлення завершених об'єктів» поточного місяця, попередня вартість збережеться в історії."
         footer={
           <>
@@ -80,9 +80,12 @@ export function CorrectPriceFlow({
         <p className="text-sm">
           Зараз: <Money value={oldPrice} size="sm" />
         </p>
+        <p className="-mt-2 text-xs text-muted-foreground">
+          Повна сума за об'єкт: робота й матеріали разом. Прибуток зміниться на ту саму різницю.
+        </p>
         <AmountInput
           id="correct-price"
-          label="Правильна вартість робіт"
+          label="Правильна загальна сума для клієнта"
           value={value}
           placeholder={kopecksToInput(oldPrice)}
           invalid={touched && Boolean(error)}
@@ -110,7 +113,7 @@ export function CorrectPriceFlow({
       <ConfirmDialog
         open={open && confirming}
         onOpenChange={(v) => !v && setConfirming(false)}
-        title="Виправити вартість робіт?"
+        title="Виправити загальну суму?"
         consequence={`фінальний прибуток об'єкта зміниться на ${formatSignedMoney(diff, 'always')}; ця різниця піде у прибуток ${month} як виправлення. Об'єкт лишається завершеним, повернення в роботу немає.`}
         confirmLabel="Так, виправити"
         cancelLabel="Назад"
@@ -121,7 +124,7 @@ export function CorrectPriceFlow({
             { objectId: o.id, price: Number(toHryvnias(newPrice)) },
             {
               onSuccess: () => {
-                toast.success('Вартість робіт виправлено')
+                toast.success('Загальну суму виправлено')
                 close()
               },
               onError: (e) => toast.error(errorMessage(e)),

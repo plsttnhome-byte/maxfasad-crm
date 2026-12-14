@@ -145,6 +145,7 @@ const DATA: Record<string, unknown> = {
       address: 'вул. Сонячна 5',
       client_name: 'Петро',
       price: 100000,
+      total_price: 100000,
       paid: 90000,
       left_to_pay: 10000,
       expected_profit: null,
@@ -157,6 +158,7 @@ const DATA: Record<string, unknown> = {
       client_name: 'Ірина',
       status_name: 'В роботі',
       price: 50000,
+      total_price: 50000,
       paid: 20000,
       left_to_pay: 30000,
       expected_profit: 41000,
@@ -440,7 +442,7 @@ describe('Фінанси → Огляд (сценарій Н, листопад)'
     fireEvent.click(screen.getByRole('button', { name: /Звіт у CSV/ }))
     const text = await blobs.at(-1)!.text()
     expect(text).toContain(
-      "Закінчені об'єкти;Ціна;Матеріали;Витрати на об'єкт;Прибуток;Маржа\r\n" +
+      "Закінчені об'єкти;Ціна;Матеріали;Витрати на об'єкт;Прибуток;Маржа;Заробіток на матеріалах (уже в прибутку)\r\n" +
         'вул. Сонячна 5;100000,00;2750,00;2000,00;95250,00;95,3', // далі — «%» з нерозривним пробілом
     )
   })

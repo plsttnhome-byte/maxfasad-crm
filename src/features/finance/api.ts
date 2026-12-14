@@ -109,8 +109,17 @@ export function useOperationRecord(op: Op | null) {
   })
 }
 
-/** Зафіксовані підсумки завершеного об'єкта (копійки) — для деталізації «Роботи на об'єктах». */
-export type CompletedCosts = { price: number; materials: number; expenses: number; profit: number }
+/**
+ * Зафіксовані підсумки завершеного об'єкта (копійки) — для деталізації «Роботи на об'єктах».
+ * `markup` — заробіток на матеріалах, який уже входить у прибуток (лише для показу; 0 — без нього).
+ */
+export type CompletedCosts = {
+  price: number
+  materials: number
+  expenses: number
+  profit: number
+  markup: number
+}
 
 /**
  * Підсумки `final_*` завершених об'єктів (лише читання): ціна → матеріали → витрати → прибуток.
@@ -123,7 +132,9 @@ export function useCompletedCosts(ids: readonly string[], enabled: boolean) {
     queryFn: async (): Promise<Map<string, CompletedCosts>> => {
       const { data, error } = await db()
         .from('objects')
-        .select('id, final_price, final_materials_cost, final_expenses_cost, final_profit')
+        .select(
+          'id, final_price, final_materials_cost, final_expenses_cost, final_profit, final_markup_amount',
+        )
         .in('id', [...ids])
       if (error) throw error
       return new Map(
@@ -134,6 +145,7 @@ export function useCompletedCosts(ids: readonly string[], enabled: boolean) {
             materials: toKopecks(o.final_materials_cost),
             expenses: toKopecks(o.final_expenses_cost),
             profit: toKopecks(o.final_profit),
+            markup: toKopecks(o.final_markup_amount),
           },
         ]),
       )

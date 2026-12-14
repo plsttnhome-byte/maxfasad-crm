@@ -145,3 +145,39 @@ export function useSaveCompanySettings() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: companyKey }),
   })
 }
+
+const markupKey = ['app-settings', 'markup'] as const
+
+/** Типова націнка на матеріали — для кожного нового запису матеріалу. */
+export function useDefaultMarkup() {
+  return useQuery({
+    queryKey: markupKey,
+    // `null` — значення немає (тоді поле в новому об'єкті порожнє); ніколи не NaN
+    queryFn: async (): Promise<number | null> => {
+      const { data, error } = await db()
+        .from('app_settings')
+        .select('default_markup_percent')
+        .single()
+      if (error) throw error
+      const value = Number(data.default_markup_percent ?? Number.NaN)
+      return Number.isFinite(value) ? value : null
+    },
+  })
+}
+
+export function useSaveDefaultMarkup() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (percent: number) => {
+      const { data: auth } = await db().auth.getUser()
+      const userId = auth.user?.id
+      if (!userId) throw new Error('Потрібно увійти')
+      const { error } = await db()
+        .from('app_settings')
+        .update({ default_markup_percent: percent })
+        .eq('owner_id', userId)
+      if (error) throw error
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: markupKey }),
+  })
+}

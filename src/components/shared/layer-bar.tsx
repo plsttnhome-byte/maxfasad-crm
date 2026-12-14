@@ -4,7 +4,7 @@ import { Money } from './money'
 
 /**
  * Фірмова смуга «Шари»: матеріали (штрихування вохрою), інші витрати, прибуток.
- * При збитку шкала = собівартість; тонка риска показує вартість робіт, частина праворуч —
+ * При збитку шкала = собівартість; тонка риска показує загальну суму, частина праворуч —
  * збиток (червоне штрихування поверх витрат). Дані не масштабуються «для краси».
  */
 export function LayerBar({
@@ -52,10 +52,10 @@ export function LayerBar({
 function describe({ price, materials, expenses }: LayerInput, profit: number | null) {
   const f = (v: number) => `${Math.round(v / 100)} грн`
   const base = `Матеріали ${f(materials)}, інші витрати ${f(expenses)}`
-  if (price === null || profit === null) return `${base}; вартість робіт не вказана`
+  if (price === null || profit === null) return `${base}; загальна сума не вказана`
   return profit >= 0
     ? `${base}, прибуток ${f(profit)} з ${f(price)}`
-    : `${base}; витрати перевищили вартість робіт ${f(price)} на ${f(-profit)}`
+    : `${base}; витрати перевищили загальну суму ${f(price)} на ${f(-profit)}`
 }
 
 /** Легенда до смуги з сумами праворуч. */

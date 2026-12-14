@@ -314,8 +314,8 @@ reset role;
 -- ===================== privileges and structure =====================
 do $$
 begin
-  if not has_function_privilege('authenticated', 'public.complete_object(uuid)', 'execute')
-     or has_function_privilege('anon', 'public.complete_object(uuid)', 'execute')
+  if not has_function_privilege('authenticated', 'public.complete_object(uuid, jsonb)', 'execute')
+     or has_function_privilege('anon', 'public.complete_object(uuid, jsonb)', 'execute')
      or has_function_privilege('authenticated', 'public.trg_completed_object_lock()', 'execute')
      or has_function_privilege('authenticated', 'public.trg_history_log()', 'execute') then
     raise exception 'FAIL function privileges';

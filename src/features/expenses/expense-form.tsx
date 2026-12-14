@@ -152,7 +152,8 @@ export function ExpenseFormSheet({
   // «Що зміниться» в прибутку об'єкта
   const amountK = parseMoney(amountValue ?? '') ?? 0
   const sameObject = expense && expense.object_id === summary?.id
-  const priceK = summary?.price === null || !summary ? null : toKopecks(summary.price)
+  // разом для клієнта (з націнкою на матеріали); витрата націнку не змінює
+  const priceK = summary?.total_price === null || !summary ? null : toKopecks(summary.total_price)
   const costBefore = toKopecks(summary?.cost_total ?? 0)
   const expensesBefore = toKopecks(summary?.expenses_total ?? 0)
   const replaced = sameObject && !expense.cancelled_at ? toKopecks(expense.amount) : 0
@@ -504,7 +505,7 @@ export function ExpenseFormSheet({
             )}
             {summary && priceK === null && (
               <p className="text-[13px] text-muted-foreground">
-                Вартість робіт ще не вказана — прибуток порахується, коли її додати.
+                Загальна сума для клієнта ще не вказана — прибуток порахується, коли її додати.
               </p>
             )}
             {objectValue === GENERAL && (

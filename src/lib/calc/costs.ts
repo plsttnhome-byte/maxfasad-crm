@@ -19,6 +19,10 @@ export type CostEntry = {
   qty: number | null
   unit: string
   amount: number
+  /** Матеріал: націнка цього запису, % (`null` — без націнки / старий розрахунок); витрата — `null`. */
+  markupPercent: number | null
+  /** Матеріал: ціна для клієнта за одиницю, копійки (`null` — спосіб «Відсоток» чи без націнки). */
+  clientUnitPrice: number | null
   cancelled: boolean
   /** Ключ групи: товар або категорія. */
   groupKey: string
@@ -31,6 +35,8 @@ export type MaterialLike = {
   item_id: string
   qty: number
   total_cost: number | null
+  markup_percent?: number | null
+  client_unit_price?: number | null
   cancelled_at: string | null
   item: { name: string; unit: { name: string } | null } | null
 }
@@ -63,6 +69,12 @@ export function toCostEntries(
     qty: Number(u.qty),
     unit: u.item?.unit?.name ?? '',
     amount: toKopecks(u.total_cost),
+    markupPercent:
+      u.markup_percent === null || u.markup_percent === undefined ? null : Number(u.markup_percent),
+    clientUnitPrice:
+      u.client_unit_price === null || u.client_unit_price === undefined
+        ? null
+        : toKopecks(u.client_unit_price),
     cancelled: u.cancelled_at !== null,
     groupKey: `item:${u.item_id}`,
   }))
@@ -78,6 +90,8 @@ export function toCostEntries(
     qty: null,
     unit: '',
     amount: toKopecks(e.amount),
+    markupPercent: null,
+    clientUnitPrice: null,
     cancelled: e.cancelled_at !== null,
     groupKey: e.category_id ? `cat:${e.category_id}` : `once:${norm(e.category_name)}`,
   }))

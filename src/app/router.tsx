@@ -12,6 +12,7 @@ import { DICTIONARIES } from '@/features/settings/dictionaries'
 import { DictionaryPage } from '@/features/settings/dictionary-page'
 import {
   CompanySettingsPage,
+  MarkupSettingsPage,
   PasswordSettingsPage,
   SettingsPage,
 } from '@/features/settings/settings-pages'
@@ -43,6 +44,7 @@ export const routes = [
           { path: 'finance', element: <FinancePage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: 'settings/company', element: <CompanySettingsPage /> },
+          { path: 'settings/markup', element: <MarkupSettingsPage /> },
           {
             path: 'settings/categories',
             element: <DictionaryPage config={DICTIONARIES.categories} />,

@@ -43,6 +43,7 @@ export type Database = {
         Row: {
           company_name: string
           created_at: string
+          default_markup_percent: number
           last_backup_at: string | null
           logo_path: string | null
           owner_id: string
@@ -54,6 +55,7 @@ export type Database = {
         Insert: {
           company_name?: string
           created_at?: string
+          default_markup_percent?: number
           last_backup_at?: string | null
           logo_path?: string | null
           owner_id?: string
@@ -64,6 +66,7 @@ export type Database = {
         Update: {
           company_name?: string
           created_at?: string
+          default_markup_percent?: number
           last_backup_at?: string | null
           logo_path?: string | null
           owner_id?: string
@@ -511,6 +514,8 @@ export type Database = {
           estimate_changed_at: string | null
           facade_area_m2: number | null
           final_expenses_cost: number | null
+          final_markup_amount: number | null
+          final_materials: Json | null
           final_materials_cost: number | null
           final_price: number | null
           final_profit: number | null
@@ -534,6 +539,8 @@ export type Database = {
           estimate_changed_at?: string | null
           facade_area_m2?: number | null
           final_expenses_cost?: number | null
+          final_markup_amount?: number | null
+          final_materials?: Json | null
           final_materials_cost?: number | null
           final_price?: number | null
           final_profit?: number | null
@@ -556,6 +563,8 @@ export type Database = {
           estimate_changed_at?: string | null
           facade_area_m2?: number | null
           final_expenses_cost?: number | null
+          final_markup_amount?: number | null
+          final_materials?: Json | null
           final_materials_cost?: number | null
           final_price?: number | null
           final_profit?: number | null
@@ -1073,11 +1082,13 @@ export type Database = {
         Row: {
           cancel_reason: string
           cancelled_at: string | null
+          client_unit_price: number | null
           comment: string
           created_at: string
           date: string
           id: string
           item_id: string
+          markup_percent: number | null
           object_id: string
           owner_id: string
           qty: number
@@ -1089,11 +1100,13 @@ export type Database = {
         Insert: {
           cancel_reason?: string
           cancelled_at?: string | null
+          client_unit_price?: number | null
           comment?: string
           created_at?: string
           date: string
           id?: string
           item_id: string
+          markup_percent?: number | null
           object_id: string
           owner_id?: string
           qty: number
@@ -1104,11 +1117,13 @@ export type Database = {
         Update: {
           cancel_reason?: string
           cancelled_at?: string | null
+          client_unit_price?: number | null
           comment?: string
           created_at?: string
           date?: string
           id?: string
           item_id?: string
+          markup_percent?: number | null
           object_id?: string
           owner_id?: string
           qty?: number
@@ -1172,6 +1187,8 @@ export type Database = {
           expenses_total: number | null
           id: string | null
           left_to_pay: number | null
+          markup_amount: number | null
+          materials_price: number | null
           materials_total: number | null
           name: string | null
           owner_id: string | null
@@ -1182,6 +1199,7 @@ export type Database = {
           status_id: string | null
           status_is_completed: boolean | null
           status_name: string | null
+          total_price: number | null
         }
         ComputedFields: never
         Relationships: [
@@ -1284,7 +1302,11 @@ export type Database = {
         Returns: undefined
       }
       check_business_date: { Args: { d: string }; Returns: undefined }
-      complete_object: { Args: { p_object_id: string }; Returns: undefined }
+      complete_object: {
+        Args: { p_object_id: string; p_percents?: Json }
+        Returns: undefined
+      }
+      default_markup_percent: { Args: Record<PropertyKey, never>; Returns: number }
       correct_completed_price: {
         Args: { p_new_price: number; p_object_id: string }
         Returns: undefined
@@ -1345,11 +1367,17 @@ export type Database = {
           p_comment: string
           p_date: string
           p_id: string
+          p_client_unit_price?: number
           p_item_id: string
+          p_markup_percent?: number
           p_object_id: string
           p_qty: number
         }
         Returns: string
+      }
+      usage_client_amount: {
+        Args: { p_cost: number; p_percent: number; p_qty: number; p_unit_price: number }
+        Returns: number
       }
       stock_check_item: {
         Args: { p_item_id: string; p_new_link: boolean }

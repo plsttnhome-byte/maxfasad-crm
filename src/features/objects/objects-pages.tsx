@@ -17,6 +17,7 @@ import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
+import { objectMoneyFromSummary } from '@/lib/calc/markup'
 import { errorMessage } from '@/lib/errors'
 import { backState, useBack } from '@/lib/back'
 import { formatDate } from '@/lib/format'
@@ -39,6 +40,7 @@ import { CompleteObjectDialog, CorrectionsSection, FinalResultSection } from './
 import { MarginBadge, ObjectMoneyList } from './cost-breakdown'
 import { CostsTab } from './costs-tab'
 import { ObjectFormSheet } from './object-form'
+import { rowsFromUsages } from './markup-way-calc'
 
 /** «Залишилось отримати» / «Переплата» / «Оплачено» для рядка списку. */
 function PaymentBadge({ o }: { o: Pick<ObjectSummary, 'price' | 'left_to_pay'> }) {
@@ -231,6 +233,15 @@ export function ObjectPage() {
   const materials = cost - expenses
   const completed = Boolean(o.completed_at)
   const locked = archived || completed
+  // одна система (міграція 20261215150000): price — загальна сума для клієнта, матеріали її не змінюють;
+  // заробіток на матеріалах (рахує база, v_object_summary) — частина прибутку, лише для показу
+  const money = objectMoneyFromSummary({
+    total: price,
+    materials,
+    expenses,
+    earnings: toKopecks(summary?.markup_amount ?? 0),
+  })
+  const total = price
   const materialsCount = (usages.data ?? []).filter((u) => !u.cancelled_at).length
   const c = client.data
 
@@ -327,38 +338,49 @@ export function ObjectPage() {
               />
             ) : (
               <Section title="Очікуваний прибуток">
-                {price === null ? (
+                {money.total === null || money.profit === null ? (
                   <p className="text-sm text-muted-foreground">
-                    Вкажіть вартість робіт — і тут буде видно очікуваний прибуток.
+                    Вкажіть загальну суму для клієнта — і тут буде видно очікуваний прибуток.
                   </p>
                 ) : (
                   <div className="grid gap-1 pt-1">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                       <Money
-                        value={price - cost}
+                        value={money.profit}
                         size="xl"
                         tone="auto"
                         className="whitespace-normal!"
                       />
-                      <MarginBadge profit={price - cost} price={price} />
+                      <MarginBadge profit={money.profit} price={money.total} />
                     </div>
                   </div>
                 )}
                 <LayerBar
-                  price={price}
+                  price={money.total}
                   materials={materials}
                   expenses={expenses}
                   className="my-4"
                 />
                 <ObjectMoneyList
                   objectId={o.id}
-                  price={price}
+                  price={money.total}
                   materials={materials}
                   expenses={expenses}
-                  profit={price === null ? null : price - cost}
+                  profit={money.profit}
                   profitLabel="Очікуваний прибуток"
                   onEditPrice={archived ? undefined : () => setEditing(true)}
                   showProfit={false}
+                  earnings={
+                    materialsCount === 0
+                      ? null
+                      : {
+                          amount: money.earnings,
+                          materialsPrice: money.materialsPrice,
+                          materialsBase: materials,
+                          workShare: money.workShare,
+                          rows: rowsFromUsages(usages.data ?? []),
+                        }
+                  }
                 />
               </Section>
             )}
@@ -375,7 +397,7 @@ export function ObjectPage() {
                 </Button>
                 <p id="complete-hint" className="text-xs text-muted-foreground">
                   {price === null
-                    ? "Щоб завершити об'єкт, вкажіть вартість робіт."
+                    ? "Щоб завершити об'єкт, вкажіть загальну суму для клієнта."
                     : 'Завершення фіксує результат; далі — лише виправлення з історією, без повернення в роботу.'}
                 </p>
               </div>
@@ -388,19 +410,19 @@ export function ObjectPage() {
                     <Money value={paid} size="sm" />
                   </dd>
                 </div>
-                {price !== null && (
+                {total !== null && (
                   <>
                     <ProgressBar
-                      value={price > 0 ? paid / price : 0}
-                      label={`Оплачено ${price > 0 ? Math.round((paid / price) * 100) : 0} %`}
+                      value={total > 0 ? paid / total : 0}
+                      label={`Оплачено ${total > 0 ? Math.round((paid / total) * 100) : 0} %`}
                     />
                     <div className="flex justify-between gap-3">
-                      <dt>{paid > price ? 'Переплата' : 'Залишилось отримати'}</dt>
+                      <dt>{paid > total ? 'Переплата' : 'Залишилось отримати'}</dt>
                       <dd>
                         <Money
-                          value={Math.abs(price - paid)}
+                          value={Math.abs(total - paid)}
                           size="sm"
-                          className={paid !== price ? 'text-ochre-ink' : ''}
+                          className={paid !== total ? 'text-ochre-ink' : ''}
                         />
                       </dd>
                     </div>
