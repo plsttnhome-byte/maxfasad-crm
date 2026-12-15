@@ -641,30 +641,30 @@ describe('завершений об’єкт: оплати й шапка', () =>
     DATA.objects!.unshift(active)
     try {
       renderObject()
-      const expected = await screen.findByRole('heading', { name: 'Очікуваний прибуток' })
+      const expected = await screen.findByRole('heading', { name: "Фінанси об'єкта" })
       const complete = screen.getByRole('button', { name: /Завершити об'єкт/ })
       expect(complete).toBeEnabled()
       const block = expected.closest('section')!
       expect(
         block.compareDocumentPosition(complete) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
-      // прибуток — великим нагорі, підсумком розрахунку «= Очікуваний прибуток» і в згорнутому розкладі
-      // заробітку (прибуток і решта — націнки тут 0); маржа — один раз: (12 000 − 1 000) / 12 000
-      expect(within(block).getAllByText(/^11\s000 грн$/)).toHaveLength(4)
+      // прибуток — великою цифрою після витрат і «прибуток від решти робіт та послуг» (націнки тут 0);
+      // маржа — один раз: (12 000 − 1 000) / 12 000
+      expect(within(block).getAllByText(/^11\s000 грн$/)).toHaveLength(2)
       expect(within(block).getAllByText(/^11\s000 грн$/)[0]).toHaveClass('text-[28px]')
       expect(within(block).getAllByText('91,7 %')).toHaveLength(1)
       expect(within(block).queryByText(/з вартості робіт/)).not.toBeInTheDocument()
       // розрахунок: сума для клієнта − витрати = прибуток
       for (const label of [
-        'Загальна сума для клієнта',
-        'Витрати на матеріали',
+        'Сума для клієнта',
+        'Закупівля матеріалів',
         'Інші витрати',
-        'Загальні витрати',
+        'Усього витрат',
       ]) {
         expect(within(block).getByText(label)).toBeInTheDocument()
       }
-      // «= Очікуваний прибуток» у розрахунку (+ заголовок блоку й рядок у розкладі заробітку)
-      expect(within(block).getAllByText('Очікуваний прибуток').length).toBeGreaterThanOrEqual(2)
+      // підпис великої цифри прибутку — після витрат
+      expect(within(block).getByText('Очікуваний прибуток')).toBeInTheDocument()
       // компактна контурна кнопка, не на всю ширину
       expect(complete).not.toHaveClass('w-full')
       fireEvent.click(complete)

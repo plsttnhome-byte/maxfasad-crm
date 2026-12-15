@@ -246,12 +246,12 @@ describe("вікно завершення об'єкта", () => {
     const dialog = await screen.findByRole('dialog')
     const text = dialog.textContent ?? ''
     const order = [
-      'Загальна сума для клієнта',
+      'Сума для клієнта',
       'Отримано оплат',
       'Залишилось отримати',
-      'Витрати на матеріали',
+      'Закупівля матеріалів',
       'Інші витрати',
-      'Загальні витрати',
+      'Усього витрат',
       'Фінальний прибуток',
       'маржа',
     ].map((s) => text.indexOf(s))
@@ -337,8 +337,8 @@ describe("завершений об'єкт", () => {
     expect(screen.getByText(/^95\s250 грн$/)).toBeInTheDocument()
     expect(screen.getByText(/\+850 грн/)).toBeInTheDocument()
     expect(screen.getByText('2 · показати ›')).toBeInTheDocument()
-    // прибуток — великим нагорі й підсумком розрахунку; маржа — лише раз (позначка біля суми): 96 100 / 100 000
-    expect(screen.getAllByText(/^96\s100 грн$/)).toHaveLength(2)
+    // прибуток — один раз великою цифрою після витрат; маржа — лише раз (позначка біля суми): 96 100 / 100 000
+    expect(screen.getAllByText(/^96\s100 грн$/)).toHaveLength(1)
     expect(screen.getAllByText('96,1 %')).toHaveLength(1)
     expect(screen.queryByText(/маржа 96,1/)).not.toBeInTheDocument()
     // вартість робіт — лише рядком списку, без «з вартості робіт …» під сумою
@@ -349,7 +349,7 @@ describe("завершений об'єкт", () => {
 
   it('деталізація: поточні суми (знімок ± виправлення), блоки згорнуті', async () => {
     wrap(<FinalResultSection o={completed} onShowCorrections={() => {}} />)
-    const materials = screen.getByText('Витрати на матеріали').closest('details')!
+    const materials = screen.getByText('Закупівля матеріалів').closest('details')!
     const other = screen.getByText('Інші витрати').closest('details')!
     expect(materials).not.toHaveAttribute('open')
     expect(other).not.toHaveAttribute('open')
@@ -357,7 +357,7 @@ describe("завершений об'єкт", () => {
     expect(await within(materials).findByText(/^1\s100 грн$/)).toBeInTheDocument()
     expect(within(other).getByText(/^2\s800 грн$/)).toBeInTheDocument()
     expect(screen.getByText(/^3\s900 грн$/)).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Витрати на матеріали'))
+    fireEvent.click(screen.getByText('Закупівля матеріалів'))
     expect(materials).toHaveAttribute('open')
     expect(await within(materials).findByText(/Штукатурка/)).toBeInTheDocument()
     expect(within(materials).getByText(/2 мішок/)).toBeInTheDocument()

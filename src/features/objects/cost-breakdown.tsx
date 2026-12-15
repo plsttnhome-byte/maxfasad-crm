@@ -1,5 +1,6 @@
 import { ChevronDown, Pencil } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
+import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
 import { type CostGroup, groupCosts, toCostEntries } from '@/lib/calc/costs'
@@ -46,10 +47,10 @@ export type EarningsLines = {
 export type MarkupRow = { id: string; label: string; unit: string; record: MarkupRecord }
 
 /**
- * Гроші об'єкта одним блоком (погоджено 15.12.2026): загальна сума для клієнта, (оплати), − витрати на
- * матеріали ▾ (закупівля), − інші витрати ▾, = загальні витрати, = прибуток; під ним згорнутий
- * «Заробіток на матеріалах ▾» — частина прибутку (не додається вдруге): закупівля, націнка (% чи ціна за
- * од.), ціна для клієнта, різниця; прибуток = заробіток на матеріалах + решта.
+ * «Фінанси об'єкта» одним блоком (погоджено 15.12.2026): сума для клієнта (смуга «Шари», оплати) →
+ * витрати (закупівля матеріалів ▾, інші витрати ▾, усього витрат) → прибуток → «з них заробіток на
+ * матеріалах ▾» (закупівля, ціна для клієнта, різниця, рядки з % чи ціною за од.) → прибуток від решти
+ * робіт та послуг (прибуток − заробіток на матеріалах). Заробіток уже входить у прибуток, не додається.
  * Суми — з того, що передали; нічого не перераховує.
  */
 export function ObjectMoneyList({
@@ -61,7 +62,9 @@ export function ObjectMoneyList({
   profitLabel,
   paid,
   onEditPrice,
-  showProfit = true,
+  profitStyle = 'row',
+  profitNote,
+  showLayerBar = false,
   earnings = null,
 }: {
   objectId: string
@@ -76,23 +79,30 @@ export function ObjectMoneyList({
   paid?: number
   onEditPrice?: () => void
   /**
-   * Підсумковий рядок «прибуток + маржа». На картці об'єкта вимкнено — прибуток і маржа вже
-   * у верхньому блоці; у вікні завершення лишається як підсумок перед підтвердженням.
+   * Як показати прибуток після витрат: `headline` — головна велика цифра з маржею (картка об'єкта),
+   * `row` — підсумковий рядок із маржею (вікно завершення).
    */
-  showProfit?: boolean
+  profitStyle?: 'headline' | 'row'
+  /** Дрібний підпис під великою цифрою (напр. «з урахуванням виправлень»). */
+  profitNote?: ReactNode
+  /** Смуга «Шари» під сумою для клієнта. */
+  showLayerBar?: boolean
   /** Заробіток на матеріалах (рядок, що розгортається); `null` — не показувати. */
   earnings?: EarningsLines | null
 }) {
   const groups = useObjectCostGroups(objectId)
   const left = price === null || paid === undefined ? null : price - paid
   const loss = profit !== null && profit < 0
+  const shownProfitLabel = loss
+    ? profitLabel.replace('прибуток', 'збиток').replace('Прибуток', 'Збиток')
+    : profitLabel
 
   return (
     <div className="grid gap-1.5 text-sm">
       <Line
         label={
           <span className="flex items-center gap-1 font-medium">
-            Загальна сума для клієнта
+            Сума для клієнта
             {onEditPrice && price !== null && (
               <Button
                 variant="ghost"
@@ -120,6 +130,9 @@ export function ObjectMoneyList({
           )
         }
       />
+      {showLayerBar && (
+        <LayerBar price={price} materials={materials} expenses={expenses} className="mt-1 mb-2" />
+      )}
       {paid !== undefined && (
         <>
           <Line
@@ -142,9 +155,9 @@ export function ObjectMoneyList({
       )}
 
       <div className="mt-1 grid gap-0.5 border-t pt-1.5">
+        <span className="text-xs text-muted-foreground">Витрати</span>
         <Expandable
-          label="Витрати на матеріали"
-          hint="за закупівельною ціною"
+          label="Закупівля матеріалів"
           swatch="bg-layer-materials"
           amount={materials}
           groups={groups.materials.groups}
@@ -163,24 +176,22 @@ export function ObjectMoneyList({
       </div>
       <Line
         className="border-t border-border/60 pt-1.5"
-        label={<span className="font-medium">Загальні витрати</span>}
+        label={<span className="font-medium">Усього витрат</span>}
         value={<Money value={materials + expenses} size="sm" />}
       />
-      {!showProfit && profit !== null && (
-        <Line
-          className="border-t border-border/60 pt-1.5"
-          label={
-            <span className="font-semibold">
-              {loss
-                ? profitLabel.replace('прибуток', 'збиток').replace('Прибуток', 'Збиток')
-                : profitLabel}
-            </span>
-          }
-          value={<Money value={profit} size="sm" tone="auto" className="font-semibold" />}
-        />
+
+      {profitStyle === 'headline' && profit !== null && (
+        <div className="mt-1 grid gap-1 border-t pt-2.5" data-testid="profit-headline">
+          <span className="text-muted-foreground">{shownProfitLabel}</span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Money value={profit} size="xl" tone="auto" className="whitespace-normal!" />
+            <MarginBadge profit={profit} price={price} />
+          </div>
+          {profitNote && <span className="text-xs text-muted-foreground">{profitNote}</span>}
+        </div>
       )}
 
-      {showProfit && profit !== null && (
+      {profitStyle === 'row' && profit !== null && (
         <div className="mt-2 flex items-center justify-between gap-3 border-t pt-2.5">
           <span className="grid min-w-0 gap-0.5">
             <span className="flex items-center gap-2 text-[15px] font-semibold">
@@ -190,9 +201,7 @@ export function ObjectMoneyList({
                   loss ? 'bg-layer-loss' : 'bg-layer-profit',
                 )}
               />
-              {loss
-                ? profitLabel.replace('прибуток', 'збиток').replace('Прибуток', 'Збиток')
-                : profitLabel}
+              {shownProfitLabel}
             </span>
             <span className="num pl-[18px] text-xs text-muted-foreground">
               маржа {formatPercent(marginPercent(profit, price))}
@@ -202,81 +211,70 @@ export function ObjectMoneyList({
         </div>
       )}
 
-      {earnings && (
-        <EarningsDetails earnings={earnings} profit={profit} profitLabel={profitLabel} />
-      )}
+      {earnings && <EarningsDetails earnings={earnings} profit={profit} />}
     </div>
   )
 }
 
 /**
- * «Заробіток на матеріалах ▾»: згорнуто — сума й «частина прибутку»; розгорнуто — по кожному матеріалу
- * закупівля, націнка (% чи ціна за од.), ціна для клієнта, різниця; підсумки; прибуток = заробіток на
- * матеріалах + решта. Уже входить у прибуток — окремо не додається.
+ * «з них заробіток на матеріалах ▾»: розгорнуто — закупівля, ціна для клієнта, різниця; по кожному
+ * матеріалу % чи ціна за од.; уже входить у прибуток — не додається. Під ним — прибуток від решти робіт
+ * та послуг = прибуток − заробіток на матеріалах (лише віднімання для показу).
  */
-function EarningsDetails({
-  earnings,
-  profit,
-  profitLabel,
-}: {
-  earnings: EarningsLines
-  profit: number | null
-  profitLabel: string
-}) {
+function EarningsDetails({ earnings, profit }: { earnings: EarningsLines; profit: number | null }) {
   const negative = earnings.amount < 0
   const rest = profit === null ? null : profit - earnings.amount
   return (
-    <details className="group mt-2 rounded-lg bg-muted/60" data-testid="materials-earnings">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-1.5 [&::-webkit-details-marker]:hidden">
-        <span className="grid min-w-0 gap-0.5">
-          <span className="flex items-center gap-1.5 font-medium">
-            Заробіток на матеріалах
+    <div className="mt-1 grid gap-0.5" data-testid="profit-parts">
+      <details className="group rounded-lg bg-muted/60" data-testid="materials-earnings">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-1.5 [&::-webkit-details-marker]:hidden">
+          <span className="flex min-w-0 items-center gap-1.5">
+            з них заробіток на матеріалах
             <ChevronDown
               aria-hidden
               className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
             />
           </span>
-          <span className="text-xs text-muted-foreground">частина прибутку вище, не додається</span>
-        </span>
-        <Money
-          value={earnings.amount}
-          size="sm"
-          className={cn(
-            'ml-auto shrink-0 font-semibold',
-            negative ? 'text-negative' : 'text-positive',
-          )}
-        />
-      </summary>
-      <div className="grid gap-2.5 border-t border-border/60 px-3 pt-2.5 pb-3 text-[13px]">
-        {earnings.rows && earnings.rows.length > 0 && (
-          <ul className="grid gap-2.5">
-            {earnings.rows.map((r) => (
-              <EarningsRow key={r.id} row={r} />
-            ))}
-          </ul>
-        )}
-        <dl className="grid gap-0.5 border-t border-border/60 pt-2">
-          <SumRow label="Закупівля матеріалів" value={earnings.materialsBase} />
-          <SumRow label="Матеріали для клієнта" value={earnings.materialsPrice} />
-          <SumRow label="Заробіток на матеріалах" value={earnings.amount} strong tone />
-        </dl>
-        {rest !== null && profit !== null && (
-          <dl className="grid gap-0.5 rounded-md bg-card px-2.5 py-2" data-testid="profit-parts">
-            <SumRow label={profitLabel} value={profit} strong />
-            <SumRow label="з них заробіток на матеріалах" value={earnings.amount} tone />
-            <SumRow label="решта прибутку" value={rest} />
+          <Money
+            value={earnings.amount}
+            size="sm"
+            className={cn(
+              'ml-auto shrink-0 font-semibold',
+              negative ? 'text-negative' : 'text-positive',
+            )}
+          />
+        </summary>
+        <div className="grid gap-2.5 border-t border-border/60 px-3 pt-2.5 pb-3 text-[13px]">
+          <dl className="grid gap-0.5">
+            <SumRow label="Закупівельна вартість" value={earnings.materialsBase} />
+            <SumRow label="Ціна матеріалів для клієнта" value={earnings.materialsPrice} />
+            <SumRow label="Заробіток на матеріалах" value={earnings.amount} strong tone />
           </dl>
-        )}
-        {earnings.workShare !== null && earnings.workShare < 0 && (
-          <p className="text-negative">
-            Матеріали для клієнта більші за загальну суму — перевірте суму.
+          {earnings.rows && earnings.rows.length > 0 && (
+            <ul className="grid gap-2.5 border-t border-border/60 pt-2">
+              {earnings.rows.map((r) => (
+                <EarningsRow key={r.id} row={r} />
+              ))}
+            </ul>
+          )}
+          {earnings.workShare !== null && earnings.workShare < 0 && (
+            <p className="text-negative">
+              Матеріали для клієнта більші за загальну суму — перевірте суму.
+            </p>
+          )}
+          <p className="rounded-md bg-card px-2.5 py-2 text-xs">
+            Ця сума вже входить у загальний прибуток і не додається повторно.
           </p>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Заробіток на матеріалах уже входить у прибуток — окремо не додається.
-        </p>
-      </div>
-    </details>
+        </div>
+      </details>
+      {rest !== null && (
+        <Line
+          className="px-3"
+          label={<span className="text-muted-foreground">Прибуток від решти робіт та послуг</span>}
+          value={<Money value={rest} size="sm" tone="auto" className="font-normal" />}
+        />
+      )}
+    </div>
   )
 }
 

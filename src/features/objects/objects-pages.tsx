@@ -13,7 +13,6 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { ListRow, ProgressBar, RowList, Section, StatusPill } from '@/components/shared/blocks'
 import { SearchField, Segmented } from '@/components/shared/fields'
-import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { EmptyState, ErrorState, ListSkeleton, PageHeader } from '@/components/shared/page'
 import { Button } from '@/components/ui/button'
@@ -37,7 +36,7 @@ import {
   useSetObjectArchived,
 } from './api'
 import { CompleteObjectDialog, CorrectionsSection, FinalResultSection } from './completion'
-import { MarginBadge, ObjectMoneyList } from './cost-breakdown'
+import { ObjectMoneyList } from './cost-breakdown'
 import { CostsTab } from './costs-tab'
 import { ObjectFormSheet } from './object-form'
 import { rowsFromUsages } from './markup-way-calc'
@@ -337,30 +336,12 @@ export function ObjectPage() {
                 }
               />
             ) : (
-              <Section title="Очікуваний прибуток">
-                {money.total === null || money.profit === null ? (
-                  <p className="text-sm text-muted-foreground">
+              <Section title="Фінанси об'єкта">
+                {(money.total === null || money.profit === null) && (
+                  <p className="mb-2 text-sm text-muted-foreground">
                     Вкажіть загальну суму для клієнта — і тут буде видно очікуваний прибуток.
                   </p>
-                ) : (
-                  <div className="grid gap-1 pt-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <Money
-                        value={money.profit}
-                        size="xl"
-                        tone="auto"
-                        className="whitespace-normal!"
-                      />
-                      <MarginBadge profit={money.profit} price={money.total} />
-                    </div>
-                  </div>
                 )}
-                <LayerBar
-                  price={money.total}
-                  materials={materials}
-                  expenses={expenses}
-                  className="my-4"
-                />
                 <ObjectMoneyList
                   objectId={o.id}
                   price={money.total}
@@ -369,7 +350,8 @@ export function ObjectPage() {
                   profit={money.profit}
                   profitLabel="Очікуваний прибуток"
                   onEditPrice={archived ? undefined : () => setEditing(true)}
-                  showProfit={false}
+                  profitStyle="headline"
+                  showLayerBar
                   earnings={
                     materialsCount === 0
                       ? null

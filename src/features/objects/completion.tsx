@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Section } from '@/components/shared/blocks'
 import { ConfirmDialog } from '@/components/shared/form'
-import { LayerBar } from '@/components/shared/layer-bar'
 import { Money } from '@/components/shared/money'
 import { Button } from '@/components/ui/button'
 import { completedObjectMoney, objectMoneyFromSummary } from '@/lib/calc/markup'
@@ -15,7 +14,7 @@ import { useObjectUsages } from '../stock/api'
 import { rowsFromSnapshot, rowsFromUsages } from './markup-way-calc'
 import type { ObjectRow, ObjectSummary } from './api'
 import { useCompleteObject, useObjectCorrections } from './completion-api'
-import { MarginBadge, ObjectMoneyList } from './cost-breakdown'
+import { ObjectMoneyList } from './cost-breakdown'
 import { CorrectPriceFlow } from './price-correction'
 
 /**
@@ -60,7 +59,7 @@ export function FinalResultSection({
 
   return (
     <Section
-      title="Фінальний прибуток"
+      title="Фінанси об'єкта"
       trailing={
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <Lock className="size-3.5" /> завершено{' '}
@@ -69,16 +68,6 @@ export function FinalResultSection({
         </span>
       }
     >
-      <div className="grid gap-1 pt-1">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Money value={profit} size="xl" tone="auto" className="whitespace-normal!" />
-          <MarginBadge profit={profit} price={price} />
-        </div>
-        {corrected && (
-          <span className="text-xs text-muted-foreground">з урахуванням виправлень</span>
-        )}
-      </div>
-      <LayerBar price={price} materials={materials} expenses={expenses} className="my-4" />
       <ObjectMoneyList
         objectId={o.id}
         price={price}
@@ -86,7 +75,9 @@ export function FinalResultSection({
         expenses={expenses}
         profit={profit}
         profitLabel="Фінальний прибуток"
-        showProfit={false}
+        profitStyle="headline"
+        profitNote={corrected ? 'з урахуванням виправлень' : undefined}
+        showLayerBar
         earnings={
           (o.final_markup_amount ?? null) === null && snapshotRows.length === 0
             ? null
