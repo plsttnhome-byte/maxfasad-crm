@@ -109,8 +109,8 @@ const summary = {
   paid: 40000,
 } as unknown as ObjectSummary
 
-describe('вікно завершення: «Для клієнта» як чек і «Мій прибуток»', () => {
-  it('100 000 не росте; «Решта — за роботу» 74 000; прибуток 50 000 (не 56 000), з них 6 000 на матеріалах', async () => {
+describe('вікно завершення: фіксується погоджена сума, заробіток — частина прибутку', () => {
+  it('100 000 не росте; прибуток 50 000 (не 56 000); заробіток 6 000 розгортається', async () => {
     wrap(
       <CompleteObjectDialog
         open
@@ -122,34 +122,30 @@ describe('вікно завершення: «Для клієнта» як чек
       />,
     )
     const dialog = await screen.findByRole('dialog')
-    const client = within(dialog).getByRole('region', { name: 'Для клієнта' })
-    // кожен матеріал за ціною для клієнта, як отримано, і заробіток на ньому
-    expect(await within(client).findByText(/Пінопласт · 60 м² \+30 %/)).toBeInTheDocument()
-    expect(within(client).getByText(/^15\s600 грн$/)).toBeInTheDocument()
-    expect(within(client).getByText(/Клей · 40 мішок × 260 грн/)).toBeInTheDocument()
-    expect(within(client).getByText(/^10\s400 грн$/)).toBeInTheDocument()
-    expect(within(client).getByText(/закупівля 12\s000 грн · заробіток/)).toBeInTheDocument()
-    // залишок — розрахунок, а не окремо погоджена ціна робіт
-    expect(within(client).getByText('Решта — за роботу')).toBeInTheDocument()
-    expect(
-      within(client).getByText('загальна сума мінус матеріали для клієнта'),
-    ).toBeInTheDocument()
-    expect(within(client).getByText(/^74\s000 грн$/)).toBeInTheDocument()
-    expect(within(client).getByText('Загальна сума для клієнта')).toBeInTheDocument()
-    expect(within(client).getByText(/^100\s000 грн$/)).toBeInTheDocument()
-    expect(within(client).getByText(/^60\s000 грн$/)).toBeInTheDocument() // залишилось отримати
-
-    const mine = within(dialog).getByRole('region', { name: 'Мій прибуток' })
-    expect(within(mine).getByText('Клієнт платить')).toBeInTheDocument()
+    expect(within(dialog).getByText('Загальна сума для клієнта')).toBeInTheDocument()
+    expect(within(dialog).getByText(/^100\s000 грн$/)).toBeInTheDocument()
     // 50 000 — і собівартість (20 000 + 30 000), і фінальний прибуток (100 000 − 50 000)
-    expect(within(mine).getAllByText(/^50\s000 грн$/)).toHaveLength(2)
+    expect(within(dialog).getAllByText(/^50\s000 грн$/)).toHaveLength(2)
     expect(within(dialog).queryByText(/^56\s000 грн$/)).not.toBeInTheDocument()
-    const split = within(mine).getByTestId('profit-split')
-    expect(within(split).getByText('44 000 грн')).toBeInTheDocument() // на роботі
-    expect(within(split).getByText('6 000 грн')).toBeInTheDocument() // на матеріалах
-    expect(within(split).getByText(/уже входить у прибуток/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/^60\s000 грн$/)).toBeInTheDocument() // залишилось отримати
     // полів відсотків у вікні немає
     expect(within(dialog).queryByLabelText(/Націнка, %/)).not.toBeInTheDocument()
+
+    const earnings = await within(dialog).findByTestId('materials-earnings')
+    expect(within(earnings).getAllByText('Заробіток на матеріалах')).toHaveLength(2) // рядок і підсумок
+    // подробиці: закупівля → для клієнта, заробіток; підсумки й «на роботу»
+    expect(
+      await within(earnings).findByText(/закупівля 12\s000 грн → для клієнта 15\s600 грн/),
+    ).toBeInTheDocument()
+    expect(
+      within(earnings).getByText(/закупівля 8\s000 грн → для клієнта 10\s400 грн/),
+    ).toBeInTheDocument()
+    expect(within(earnings).getByText(/^\+3\s600 грн$/)).toBeInTheDocument()
+    expect(within(earnings).getByText(/^\+2\s400 грн$/)).toBeInTheDocument()
+    expect(within(earnings).getByText(/^20\s000 грн$/)).toBeInTheDocument() // закупівля
+    expect(within(earnings).getByText(/^26\s000 грн$/)).toBeInTheDocument() // для клієнта
+    expect(within(earnings).getByText(/^74\s000 грн$/)).toBeInTheDocument() // на роботу
+    expect(within(earnings).getByText(/Уже входить у прибуток/)).toBeInTheDocument()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Завершити' }))
     await waitFor(() =>
@@ -158,8 +154,8 @@ describe('вікно завершення: «Для клієнта» як чек
   })
 })
 
-describe('«Огляд»: матеріали для клієнта більші за загальну суму', () => {
-  it('«Решта — за роботу» від’ємна — попередження', () => {
+describe('«Огляд»: заробіток на матеріалах згорнутий, деталі — за бажанням', () => {
+  it('згорнуто; матеріали для клієнта більші за загальну суму — попередження', () => {
     wrap(
       <ObjectMoneyList
         objectId="obj-m"
@@ -177,7 +173,11 @@ describe('«Огляд»: матеріали для клієнта більші 
         }}
       />,
     )
-    expect(screen.getByText(/Матеріали для клієнта більші за загальну суму/)).toBeInTheDocument()
+    const box = screen.getByTestId('materials-earnings')
+    expect(box).not.toHaveAttribute('open')
+    expect(
+      within(box).getByText(/Матеріали для клієнта більші за загальну суму/),
+    ).toBeInTheDocument()
   })
 })
 

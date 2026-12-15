@@ -343,8 +343,7 @@ describe("завершений об'єкт", () => {
     expect(screen.queryByText(/маржа 96,1/)).not.toBeInTheDocument()
     // вартість робіт — лише рядком списку, без «з вартості робіт …» під сумою
     expect(screen.queryByText(/з вартості робіт/)).not.toBeInTheDocument()
-    // загальна сума: у блоці «Для клієнта» і рядком «Клієнт платить» у «Мій прибуток»
-    expect(screen.getAllByText(/^100\s000 грн$/)).toHaveLength(2)
+    expect(screen.getAllByText(/^100\s000 грн$/)).toHaveLength(1)
     expect(screen.getByText('з урахуванням виправлень')).toBeInTheDocument()
   })
 

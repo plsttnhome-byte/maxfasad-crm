@@ -46,12 +46,9 @@ export type EarningsLines = {
 export type MarkupRow = { id: string; label: string; unit: string; record: MarkupRecord }
 
 /**
- * Гроші об'єкта двома блоками (міграція 20261215150000, «Огляд» погоджено 15.12.2026):
- *  «Для клієнта» — як чек: кожен матеріал за ціною для клієнта, «Решта — за роботу» (розрахунок, а не
- *    окремо погоджена ціна робіт), загальна сума для клієнта, (оплати);
- *  «Мій прибуток» — клієнт платить − закупівля матеріалів ▾ − інші витрати ▾ = прибуток (за потреби),
- *    з них на роботі й на матеріалах (заробіток на матеріалах уже всередині прибутку).
- * Суми — з того, що передали; нічого не перераховує.
+ * Гроші об'єкта (міграція 20261215150000): загальна сума для клієнта, (оплати), витрати на матеріали ▾
+ * (закупівля), інші витрати ▾, собівартість, (прибуток з маржею) і згорнутий «Заробіток на матеріалах ▾» —
+ * подробиці лише за бажанням. Суми — з того, що передали; нічого не перераховує.
  */
 export function ObjectMoneyList({
   objectId,
@@ -73,225 +70,211 @@ export function ObjectMoneyList({
   /** `null` — загальна сума не вказана. */
   profit: number | null
   profitLabel: string
-  /** Показати «Отримано» і «Залишилось / Переплата» під загальною сумою (вікно завершення). */
+  /** Показати «Отримано» і «Залишилось / Переплата» одразу під сумою (вікно завершення). */
   paid?: number
   onEditPrice?: () => void
   /**
-   * Підсумковий рядок «= прибуток + маржа». На картці об'єкта вимкнено — прибуток і маржа вже
+   * Підсумковий рядок «прибуток + маржа». На картці об'єкта вимкнено — прибуток і маржа вже
    * у верхньому блоці; у вікні завершення лишається як підсумок перед підтвердженням.
    */
   showProfit?: boolean
-  /** Матеріали для клієнта й заробіток на них; `null` — матеріалів немає (чи завершено до 15.12). */
+  /** Заробіток на матеріалах (рядок, що розгортається); `null` — не показувати. */
   earnings?: EarningsLines | null
 }) {
   const groups = useObjectCostGroups(objectId)
   const left = price === null || paid === undefined ? null : price - paid
   const loss = profit !== null && profit < 0
-  const rows = earnings?.rows ?? []
-  const earned = earnings?.amount ?? 0
-  const fromWork = profit === null ? null : profit - earned
 
   return (
-    <div className="grid gap-4 text-sm">
-      {/* ---------- Для клієнта: як чек ---------- */}
-      <section aria-label="Для клієнта" className="grid gap-1.5">
-        <h3 className="text-[13px] font-semibold text-muted-foreground">Для клієнта</h3>
-        {rows.map((r) => (
-          <ClientMaterialLine key={r.id} row={r} />
-        ))}
-        {earnings && earnings.workShare !== null && (
-          <Line
-            label={
-              <span className="grid gap-0.5">
-                <span>Решта — за роботу</span>
-                <span className="text-xs text-muted-foreground">
-                  загальна сума мінус матеріали для клієнта
-                </span>
-              </span>
-            }
-            value={
-              <Money
-                value={earnings.workShare}
-                size="sm"
-                className={cn('font-normal', earnings.workShare < 0 && 'text-negative')}
-              />
-            }
-          />
-        )}
-        {earnings && earnings.workShare !== null && earnings.workShare < 0 && (
-          <p className="text-[13px] text-negative">
-            Матеріали для клієнта більші за загальну суму — перевірте суму.
-          </p>
-        )}
-        <Line
-          className={cn(rows.length > 0 && 'border-t border-border/60 pt-1.5')}
-          label={
-            <span className="flex items-center gap-1 font-semibold">
-              Загальна сума для клієнта
-              {onEditPrice && price !== null && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="-my-2 size-8 text-muted-foreground"
-                  aria-label="Змінити загальну суму для клієнта"
-                  onClick={onEditPrice}
-                >
-                  <Pencil className="size-3.5" />
-                </Button>
-              )}
-            </span>
-          }
-          value={
-            price === null ? (
-              onEditPrice ? (
-                <Button variant="outline" size="sm" onClick={onEditPrice}>
-                  <Pencil /> Вказати
-                </Button>
-              ) : (
-                <span className="text-muted-foreground">не вказано</span>
-              )
-            ) : (
-              <Money value={price} size="sm" className="font-semibold" />
-            )
-          }
-        />
-        {paid !== undefined && (
-          <>
-            <Line
-              label="Отримано оплат"
-              value={<Money value={paid} size="sm" className="font-normal" />}
-            />
-            {left !== null && (
-              <Line
-                label={left < 0 ? 'Переплата' : 'Залишилось отримати'}
-                value={
-                  <Money
-                    value={Math.abs(left)}
-                    size="sm"
-                    className={cn('font-normal', left !== 0 && 'text-ochre-ink')}
-                  />
-                }
-              />
+    <div className="grid gap-1.5 text-sm">
+      <Line
+        label={
+          <span className="flex items-center gap-1 font-medium">
+            Загальна сума для клієнта
+            {onEditPrice && price !== null && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="-my-2 size-8 text-muted-foreground"
+                aria-label="Змінити загальну суму для клієнта"
+                onClick={onEditPrice}
+              >
+                <Pencil className="size-3.5" />
+              </Button>
             )}
-          </>
-        )}
-      </section>
-
-      {/* ---------- Мій прибуток ---------- */}
-      <section aria-label="Мій прибуток" className="grid gap-1.5 border-t pt-3">
-        <h3 className="text-[13px] font-semibold text-muted-foreground">Мій прибуток</h3>
-        <Line
-          label="Клієнт платить"
-          value={
-            price === null ? (
-              <span className="text-muted-foreground">—</span>
+          </span>
+        }
+        value={
+          price === null ? (
+            onEditPrice ? (
+              <Button variant="outline" size="sm" onClick={onEditPrice}>
+                <Pencil /> Вказати
+              </Button>
             ) : (
-              <Money value={price} size="sm" className="font-normal" />
+              <span className="text-muted-foreground">не вказано</span>
             )
-          }
-        />
-        <div className="grid gap-0.5">
-          <Expandable
-            label="Витрати на матеріали"
-            swatch="bg-layer-materials"
-            amount={materials}
-            groups={groups.materials.groups}
-            pending={groups.isPending}
-            empty="Матеріалів не записано."
-            showQty
+          ) : (
+            <Money value={price} size="sm" className="font-semibold" />
+          )
+        }
+      />
+      {paid !== undefined && (
+        <>
+          <Line
+            label="Отримано оплат"
+            value={<Money value={paid} size="sm" className="font-normal" />}
           />
-          <Expandable
-            label="Інші витрати"
-            swatch="bg-layer-expenses"
-            amount={expenses}
-            groups={groups.other.groups}
-            pending={groups.isPending}
-            empty="Інших витрат не було."
-          />
-        </div>
-        <Line
-          className="border-t border-border/60 pt-1.5"
-          label={<span className="font-medium">Собівартість</span>}
-          value={<Money value={materials + expenses} size="sm" />}
-        />
-
-        {showProfit && profit !== null && (
-          <div className="mt-1 flex items-center justify-between gap-3 border-t pt-2.5">
-            <span className="grid min-w-0 gap-0.5">
-              <span className="flex items-center gap-2 text-[15px] font-semibold">
-                <span
-                  className={cn(
-                    'size-2.5 shrink-0 rounded-[3px]',
-                    loss ? 'bg-layer-loss' : 'bg-layer-profit',
-                  )}
+          {left !== null && (
+            <Line
+              label={left < 0 ? 'Переплата' : 'Залишилось отримати'}
+              value={
+                <Money
+                  value={Math.abs(left)}
+                  size="sm"
+                  className={cn('font-normal', left !== 0 && 'text-ochre-ink')}
                 />
-                {loss
-                  ? profitLabel.replace('прибуток', 'збиток').replace('Прибуток', 'Збиток')
-                  : profitLabel}
-              </span>
-              <span className="num pl-[18px] text-xs text-muted-foreground">
-                маржа {formatPercent(marginPercent(profit, price))}
-              </span>
+              }
+            />
+          )}
+        </>
+      )}
+
+      <div className="mt-1 grid gap-0.5 border-t pt-1.5">
+        <Expandable
+          label="Витрати на матеріали"
+          swatch="bg-layer-materials"
+          amount={materials}
+          groups={groups.materials.groups}
+          pending={groups.isPending}
+          empty="Матеріалів не записано."
+          showQty
+        />
+        <Expandable
+          label="Інші витрати"
+          swatch="bg-layer-expenses"
+          amount={expenses}
+          groups={groups.other.groups}
+          pending={groups.isPending}
+          empty="Інших витрат не було."
+        />
+      </div>
+      <Line
+        className="border-t border-border/60 pt-1.5"
+        label={<span className="font-medium">Собівартість</span>}
+        value={<Money value={materials + expenses} size="sm" />}
+      />
+
+      {showProfit && profit !== null && (
+        <div className="mt-2 flex items-center justify-between gap-3 border-t pt-2.5">
+          <span className="grid min-w-0 gap-0.5">
+            <span className="flex items-center gap-2 text-[15px] font-semibold">
+              <span
+                className={cn(
+                  'size-2.5 shrink-0 rounded-[3px]',
+                  loss ? 'bg-layer-loss' : 'bg-layer-profit',
+                )}
+              />
+              {loss
+                ? profitLabel.replace('прибуток', 'збиток').replace('Прибуток', 'Збиток')
+                : profitLabel}
             </span>
-            <Money value={profit} size="lg" tone="auto" className="shrink-0" />
-          </div>
-        )}
-        {/* поділ прибутку — лише коли на матеріалах щось зароблено */}
-        {earnings && earned !== 0 && fromWork !== null && (
-          <dl
-            className="grid gap-0.5 rounded-lg bg-muted/60 px-3 py-2 text-[13px]"
-            data-testid="profit-split"
-          >
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">з них на роботі</dt>
-              <dd className="num">{formatMoneyExact(fromWork)}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">з них на матеріалах</dt>
-              <dd className={cn('num', earned < 0 ? 'text-negative' : 'text-positive')}>
-                {formatMoneyExact(earned)}
-              </dd>
-            </div>
-            <p className="pt-0.5 text-xs text-muted-foreground">
-              Заробіток на матеріалах уже входить у прибуток — окремо не додається.
-            </p>
-          </dl>
-        )}
-      </section>
+            <span className="num pl-[18px] text-xs text-muted-foreground">
+              маржа {formatPercent(marginPercent(profit, price))}
+            </span>
+          </span>
+          <Money value={profit} size="lg" tone="auto" className="shrink-0" />
+        </div>
+      )}
+
+      {earnings && <EarningsDetails earnings={earnings} />}
     </div>
   )
 }
 
 /**
- * Матеріал у блоці «Для клієнта»: назва й кількість, ціна для клієнта; під ними — як її отримано
- * («+30 %» чи «× 380 грн») і скільки на ньому заробіток.
+ * «Заробіток на матеріалах — X грн ▾»: згорнуто; розгорнуто — по кожному матеріалу кількість, закупівля,
+ * ціна для клієнта й заробіток; унизу підсумки й «на роботу». Уже входить у прибуток.
  */
-function ClientMaterialLine({ row }: { row: MarkupRow }) {
-  const r = row.record
-  const client = recordClientAmount(r)
-  const earned = recordMarkup(r)
-  const how =
-    r.unitPrice !== null && r.unitPrice !== undefined
-      ? `× ${formatMoneyExact(r.unitPrice)}`
-      : r.percent !== null && r.percent !== undefined
-        ? `+${String(r.percent).replace('.', ',')} %`
-        : 'за закупівлею'
+function EarningsDetails({ earnings }: { earnings: EarningsLines }) {
+  const negative = earnings.amount < 0
   return (
-    <div className="grid min-w-0 gap-0.5">
-      <span className="flex justify-between gap-3">
-        <span className="min-w-0 break-words">
-          {row.label} · {formatQty(r.qty ?? 0)} {row.unit} {how}
-        </span>
-        <Money value={client} size="sm" className="shrink-0 font-normal" />
-      </span>
-      <span className="num text-xs text-muted-foreground">
-        закупівля {formatMoneyExact(r.cost)} · заробіток{' '}
-        <span className={earned < 0 ? 'text-negative' : 'text-positive'}>
-          {earned < 0 ? '−' : '+'}
-          {formatMoneyExact(Math.abs(earned))}
-        </span>
-      </span>
-    </div>
+    <details className="group mt-1 rounded-lg border" data-testid="materials-earnings">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 [&::-webkit-details-marker]:hidden">
+        <span className="font-medium">Заробіток на матеріалах</span>
+        <ChevronDown
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+        />
+        <Money
+          value={earnings.amount}
+          size="sm"
+          className={cn('ml-auto font-semibold', negative ? 'text-negative' : 'text-positive')}
+        />
+      </summary>
+      <div className="grid gap-2 border-t px-3 pt-2 pb-3 text-[13px]">
+        {earnings.rows && earnings.rows.length > 0 && (
+          <ul className="grid gap-2">
+            {earnings.rows.map((r) => {
+              const client = recordClientAmount(r.record)
+              const earned = recordMarkup(r.record)
+              return (
+                <li key={r.id} className="grid min-w-0 gap-0.5">
+                  <span className="font-medium break-words">
+                    {r.label} · {formatQty(r.record.qty ?? 0)} {r.unit}
+                  </span>
+                  <span className="num flex flex-wrap justify-between gap-x-3 text-muted-foreground">
+                    <span>
+                      закупівля {formatMoneyExact(r.record.cost)} → для клієнта{' '}
+                      {formatMoneyExact(client)}
+                    </span>
+                    <span
+                      className={cn('font-medium', earned < 0 ? 'text-negative' : 'text-positive')}
+                    >
+                      {earned < 0 ? '−' : '+'}
+                      {formatMoneyExact(Math.abs(earned))}
+                    </span>
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <dl className="grid gap-0.5 border-t pt-2">
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Закупівля матеріалів</dt>
+            <dd className="num">{formatMoneyExact(earnings.materialsBase)}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">Матеріали для клієнта</dt>
+            <dd className="num">{formatMoneyExact(earnings.materialsPrice)}</dd>
+          </div>
+          <div className="flex justify-between gap-3 font-semibold">
+            <dt>Заробіток на матеріалах</dt>
+            <dd className={cn('num', negative ? 'text-negative' : 'text-positive')}>
+              {formatMoneyExact(earnings.amount)}
+            </dd>
+          </div>
+          {earnings.workShare !== null && (
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">
+                На роботу (загальна сума − матеріали для клієнта)
+              </dt>
+              <dd className={cn('num', earnings.workShare < 0 && 'text-negative')}>
+                {formatMoneyExact(earnings.workShare)}
+              </dd>
+            </div>
+          )}
+        </dl>
+        {earnings.workShare !== null && earnings.workShare < 0 && (
+          <p className="text-negative">
+            Матеріали для клієнта більші за загальну суму — перевірте суму.
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          Уже входить у прибуток об'єкта — окремо не додається.
+        </p>
+      </div>
+    </details>
   )
 }
 
