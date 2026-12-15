@@ -124,8 +124,9 @@ describe('вікно завершення: фіксується погоджен
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Загальна сума для клієнта')).toBeInTheDocument()
     expect(within(dialog).getByText(/^100\s000 грн$/)).toBeInTheDocument()
-    // 50 000 — і собівартість (20 000 + 30 000), і фінальний прибуток (100 000 − 50 000)
-    expect(within(dialog).getAllByText(/^50\s000 грн$/)).toHaveLength(2)
+    // 50 000 — загальні витрати (20 000 + 30 000), фінальний прибуток (100 000 − 50 000) і він же
+    // у розкладі «прибуток = заробіток на матеріалах + решта»
+    expect(within(dialog).getByText('Загальні витрати')).toBeInTheDocument()
     expect(within(dialog).queryByText(/^56\s000 грн$/)).not.toBeInTheDocument()
     expect(within(dialog).getByText(/^60\s000 грн$/)).toBeInTheDocument() // залишилось отримати
     // полів відсотків у вікні немає
@@ -133,19 +134,30 @@ describe('вікно завершення: фіксується погоджен
 
     const earnings = await within(dialog).findByTestId('materials-earnings')
     expect(within(earnings).getAllByText('Заробіток на матеріалах')).toHaveLength(2) // рядок і підсумок
-    // подробиці: закупівля → для клієнта, заробіток; підсумки й «на роботу»
+    // подробиці: закупівля, націнка (% чи ціна за од.) → для клієнта, заробіток; підсумки
     expect(
-      await within(earnings).findByText(/закупівля 12\s000 грн → для клієнта 15\s600 грн/),
+      await within(earnings).findByText(/закупівля 12\s000 грн · \+30 % → для клієнта 15\s600 грн/),
     ).toBeInTheDocument()
     expect(
-      within(earnings).getByText(/закупівля 8\s000 грн → для клієнта 10\s400 грн/),
+      within(earnings).getByText(
+        /закупівля 8\s000 грн · по 260 грн за мішок → для клієнта 10\s400 грн/,
+      ),
     ).toBeInTheDocument()
     expect(within(earnings).getByText(/^\+3\s600 грн$/)).toBeInTheDocument()
     expect(within(earnings).getByText(/^\+2\s400 грн$/)).toBeInTheDocument()
     expect(within(earnings).getByText(/^20\s000 грн$/)).toBeInTheDocument() // закупівля
     expect(within(earnings).getByText(/^26\s000 грн$/)).toBeInTheDocument() // для клієнта
-    expect(within(earnings).getByText(/^74\s000 грн$/)).toBeInTheDocument() // на роботу
-    expect(within(earnings).getByText(/Уже входить у прибуток/)).toBeInTheDocument()
+    // заробіток на матеріалах — частина прибутку: 50 000 = 6 000 + 44 000, не 56 000
+    expect(within(dialog).getAllByText(/^50\s000 грн$/)).toHaveLength(3)
+    const parts = within(earnings).getByTestId('profit-parts')
+    expect(within(parts).getByText('з них заробіток на матеріалах')).toBeInTheDocument()
+    expect(within(parts).getByText(/^6\s000 грн$/)).toBeInTheDocument()
+    expect(within(parts).getByText('решта прибутку')).toBeInTheDocument()
+    expect(within(parts).getByText(/^44\s000 грн$/)).toBeInTheDocument()
+    expect(within(earnings).queryByText(/^74\s000 грн$/)).not.toBeInTheDocument() // «на роботу» прибрано
+    expect(
+      within(earnings).getByText(/уже входить у прибуток — окремо не додається/),
+    ).toBeInTheDocument()
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Завершити' }))
     await waitFor(() =>

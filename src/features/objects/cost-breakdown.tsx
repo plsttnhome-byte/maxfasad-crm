@@ -46,9 +46,11 @@ export type EarningsLines = {
 export type MarkupRow = { id: string; label: string; unit: string; record: MarkupRecord }
 
 /**
- * Гроші об'єкта (міграція 20261215150000): загальна сума для клієнта, (оплати), витрати на матеріали ▾
- * (закупівля), інші витрати ▾, собівартість, (прибуток з маржею) і згорнутий «Заробіток на матеріалах ▾» —
- * подробиці лише за бажанням. Суми — з того, що передали; нічого не перераховує.
+ * Гроші об'єкта одним блоком (погоджено 15.12.2026): загальна сума для клієнта, (оплати), − витрати на
+ * матеріали ▾ (закупівля), − інші витрати ▾, = загальні витрати, = прибуток; під ним згорнутий
+ * «Заробіток на матеріалах ▾» — частина прибутку (не додається вдруге): закупівля, націнка (% чи ціна за
+ * од.), ціна для клієнта, різниця; прибуток = заробіток на матеріалах + решта.
+ * Суми — з того, що передали; нічого не перераховує.
  */
 export function ObjectMoneyList({
   objectId,
@@ -142,6 +144,7 @@ export function ObjectMoneyList({
       <div className="mt-1 grid gap-0.5 border-t pt-1.5">
         <Expandable
           label="Витрати на матеріали"
+          hint="за закупівельною ціною"
           swatch="bg-layer-materials"
           amount={materials}
           groups={groups.materials.groups}
@@ -160,9 +163,22 @@ export function ObjectMoneyList({
       </div>
       <Line
         className="border-t border-border/60 pt-1.5"
-        label={<span className="font-medium">Собівартість</span>}
+        label={<span className="font-medium">Загальні витрати</span>}
         value={<Money value={materials + expenses} size="sm" />}
       />
+      {!showProfit && profit !== null && (
+        <Line
+          className="border-t border-border/60 pt-1.5"
+          label={
+            <span className="font-semibold">
+              {loss
+                ? profitLabel.replace('прибуток', 'збиток').replace('Прибуток', 'Збиток')
+                : profitLabel}
+            </span>
+          }
+          value={<Money value={profit} size="sm" tone="auto" className="font-semibold" />}
+        />
+      )}
 
       {showProfit && profit !== null && (
         <div className="mt-2 flex items-center justify-between gap-3 border-t pt-2.5">
@@ -186,95 +202,134 @@ export function ObjectMoneyList({
         </div>
       )}
 
-      {earnings && <EarningsDetails earnings={earnings} />}
+      {earnings && (
+        <EarningsDetails earnings={earnings} profit={profit} profitLabel={profitLabel} />
+      )}
     </div>
   )
 }
 
 /**
- * «Заробіток на матеріалах — X грн ▾»: згорнуто; розгорнуто — по кожному матеріалу кількість, закупівля,
- * ціна для клієнта й заробіток; унизу підсумки й «на роботу». Уже входить у прибуток.
+ * «Заробіток на матеріалах ▾»: згорнуто — сума й «частина прибутку»; розгорнуто — по кожному матеріалу
+ * закупівля, націнка (% чи ціна за од.), ціна для клієнта, різниця; підсумки; прибуток = заробіток на
+ * матеріалах + решта. Уже входить у прибуток — окремо не додається.
  */
-function EarningsDetails({ earnings }: { earnings: EarningsLines }) {
+function EarningsDetails({
+  earnings,
+  profit,
+  profitLabel,
+}: {
+  earnings: EarningsLines
+  profit: number | null
+  profitLabel: string
+}) {
   const negative = earnings.amount < 0
+  const rest = profit === null ? null : profit - earnings.amount
   return (
-    <details className="group mt-1 rounded-lg border" data-testid="materials-earnings">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 [&::-webkit-details-marker]:hidden">
-        <span className="font-medium">Заробіток на матеріалах</span>
-        <ChevronDown
-          aria-hidden
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-        />
+    <details className="group mt-2 rounded-lg bg-muted/60" data-testid="materials-earnings">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-1.5 [&::-webkit-details-marker]:hidden">
+        <span className="grid min-w-0 gap-0.5">
+          <span className="flex items-center gap-1.5 font-medium">
+            Заробіток на матеріалах
+            <ChevronDown
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+            />
+          </span>
+          <span className="text-xs text-muted-foreground">частина прибутку вище, не додається</span>
+        </span>
         <Money
           value={earnings.amount}
           size="sm"
-          className={cn('ml-auto font-semibold', negative ? 'text-negative' : 'text-positive')}
+          className={cn(
+            'ml-auto shrink-0 font-semibold',
+            negative ? 'text-negative' : 'text-positive',
+          )}
         />
       </summary>
-      <div className="grid gap-2 border-t px-3 pt-2 pb-3 text-[13px]">
+      <div className="grid gap-2.5 border-t border-border/60 px-3 pt-2.5 pb-3 text-[13px]">
         {earnings.rows && earnings.rows.length > 0 && (
-          <ul className="grid gap-2">
-            {earnings.rows.map((r) => {
-              const client = recordClientAmount(r.record)
-              const earned = recordMarkup(r.record)
-              return (
-                <li key={r.id} className="grid min-w-0 gap-0.5">
-                  <span className="font-medium break-words">
-                    {r.label} · {formatQty(r.record.qty ?? 0)} {r.unit}
-                  </span>
-                  <span className="num flex flex-wrap justify-between gap-x-3 text-muted-foreground">
-                    <span>
-                      закупівля {formatMoneyExact(r.record.cost)} → для клієнта{' '}
-                      {formatMoneyExact(client)}
-                    </span>
-                    <span
-                      className={cn('font-medium', earned < 0 ? 'text-negative' : 'text-positive')}
-                    >
-                      {earned < 0 ? '−' : '+'}
-                      {formatMoneyExact(Math.abs(earned))}
-                    </span>
-                  </span>
-                </li>
-              )
-            })}
+          <ul className="grid gap-2.5">
+            {earnings.rows.map((r) => (
+              <EarningsRow key={r.id} row={r} />
+            ))}
           </ul>
         )}
-        <dl className="grid gap-0.5 border-t pt-2">
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Закупівля матеріалів</dt>
-            <dd className="num">{formatMoneyExact(earnings.materialsBase)}</dd>
-          </div>
-          <div className="flex justify-between gap-3">
-            <dt className="text-muted-foreground">Матеріали для клієнта</dt>
-            <dd className="num">{formatMoneyExact(earnings.materialsPrice)}</dd>
-          </div>
-          <div className="flex justify-between gap-3 font-semibold">
-            <dt>Заробіток на матеріалах</dt>
-            <dd className={cn('num', negative ? 'text-negative' : 'text-positive')}>
-              {formatMoneyExact(earnings.amount)}
-            </dd>
-          </div>
-          {earnings.workShare !== null && (
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">
-                На роботу (загальна сума − матеріали для клієнта)
-              </dt>
-              <dd className={cn('num', earnings.workShare < 0 && 'text-negative')}>
-                {formatMoneyExact(earnings.workShare)}
-              </dd>
-            </div>
-          )}
+        <dl className="grid gap-0.5 border-t border-border/60 pt-2">
+          <SumRow label="Закупівля матеріалів" value={earnings.materialsBase} />
+          <SumRow label="Матеріали для клієнта" value={earnings.materialsPrice} />
+          <SumRow label="Заробіток на матеріалах" value={earnings.amount} strong tone />
         </dl>
+        {rest !== null && profit !== null && (
+          <dl className="grid gap-0.5 rounded-md bg-card px-2.5 py-2" data-testid="profit-parts">
+            <SumRow label={profitLabel} value={profit} strong />
+            <SumRow label="з них заробіток на матеріалах" value={earnings.amount} tone />
+            <SumRow label="решта прибутку" value={rest} />
+          </dl>
+        )}
         {earnings.workShare !== null && earnings.workShare < 0 && (
           <p className="text-negative">
             Матеріали для клієнта більші за загальну суму — перевірте суму.
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Уже входить у прибуток об'єкта — окремо не додається.
+          Заробіток на матеріалах уже входить у прибуток — окремо не додається.
         </p>
       </div>
     </details>
+  )
+}
+
+/** Матеріал: назва й кількість, різниця; під ними — закупівля, націнка (% чи ціна за од.), для клієнта. */
+function EarningsRow({ row }: { row: MarkupRow }) {
+  const r = row.record
+  const client = recordClientAmount(r)
+  const earned = recordMarkup(r)
+  const how =
+    r.unitPrice !== null && r.unitPrice !== undefined
+      ? `по ${formatMoneyExact(r.unitPrice)} за ${row.unit}`
+      : r.percent !== null && r.percent !== undefined
+        ? `+${String(r.percent).replace('.', ',')} %`
+        : 'без націнки'
+  return (
+    <li className="grid min-w-0 gap-0.5">
+      <span className="flex justify-between gap-3">
+        <span className="min-w-0 font-medium break-words">
+          {row.label} · {formatQty(r.qty ?? 0)} {row.unit}
+        </span>
+        <span
+          className={cn('num shrink-0 font-medium', earned < 0 ? 'text-negative' : 'text-positive')}
+        >
+          {earned < 0 ? '−' : '+'}
+          {formatMoneyExact(Math.abs(earned))}
+        </span>
+      </span>
+      <span className="text-xs break-words text-muted-foreground tabular-nums">
+        закупівля {formatMoneyExact(r.cost)} · {how} → для клієнта {formatMoneyExact(client)}
+      </span>
+    </li>
+  )
+}
+
+function SumRow({
+  label,
+  value,
+  strong = false,
+  tone = false,
+}: {
+  label: string
+  value: number
+  strong?: boolean
+  /** Колір за знаком (заробіток). */
+  tone?: boolean
+}) {
+  return (
+    <div className={cn('flex justify-between gap-3', strong && 'font-semibold')}>
+      <dt className={cn('min-w-0', !strong && 'text-muted-foreground')}>{label}</dt>
+      <dd className={cn('num', tone && (value < 0 ? 'text-negative' : 'text-positive'))}>
+        {formatMoneyExact(value)}
+      </dd>
+    </div>
   )
 }
 
@@ -298,6 +353,7 @@ function Line({
 /** Рядок суми, що розгортається в деталізацію; за замовчуванням згорнутий. */
 function Expandable({
   label,
+  hint,
   swatch,
   amount,
   groups,
@@ -306,6 +362,8 @@ function Expandable({
   showQty = false,
 }: {
   label: string
+  /** Дрібний підпис під назвою. */
+  hint?: string
   swatch: string
   amount: number
   groups: CostGroup[]
@@ -317,7 +375,10 @@ function Expandable({
     <details className="group">
       <summary className="-mx-1.5 flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md px-1.5 transition-colors hover:bg-muted/60 [&::-webkit-details-marker]:hidden">
         <span className={cn('size-2.5 shrink-0 rounded-[3px]', swatch)} />
-        <span className="min-w-0 text-muted-foreground">{label}</span>
+        <span className="grid min-w-0">
+          <span className="text-muted-foreground">{label}</span>
+          {hint && <span className="text-xs text-muted-foreground/80">{hint}</span>}
+        </span>
         <ChevronDown
           aria-hidden
           className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"

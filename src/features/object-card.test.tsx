@@ -648,19 +648,23 @@ describe('завершений об’єкт: оплати й шапка', () =>
       expect(
         block.compareDocumentPosition(complete) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
-      // прибуток і маржа — один раз, нагорі блоку: (12 000 − 1 000) / 12 000
-      expect(within(block).getAllByText(/^11\s000 грн$/)).toHaveLength(1)
+      // прибуток — великим нагорі, підсумком розрахунку «= Очікуваний прибуток» і в згорнутому розкладі
+      // заробітку (прибуток і решта — націнки тут 0); маржа — один раз: (12 000 − 1 000) / 12 000
+      expect(within(block).getAllByText(/^11\s000 грн$/)).toHaveLength(4)
+      expect(within(block).getAllByText(/^11\s000 грн$/)[0]).toHaveClass('text-[28px]')
       expect(within(block).getAllByText('91,7 %')).toHaveLength(1)
       expect(within(block).queryByText(/з вартості робіт/)).not.toBeInTheDocument()
-      // склад собівартості лишився
+      // розрахунок: сума для клієнта − витрати = прибуток
       for (const label of [
         'Загальна сума для клієнта',
         'Витрати на матеріали',
         'Інші витрати',
-        'Собівартість',
+        'Загальні витрати',
       ]) {
         expect(within(block).getByText(label)).toBeInTheDocument()
       }
+      // «= Очікуваний прибуток» у розрахунку (+ заголовок блоку й рядок у розкладі заробітку)
+      expect(within(block).getAllByText('Очікуваний прибуток').length).toBeGreaterThanOrEqual(2)
       // компактна контурна кнопка, не на всю ширину
       expect(complete).not.toHaveClass('w-full')
       fireEvent.click(complete)

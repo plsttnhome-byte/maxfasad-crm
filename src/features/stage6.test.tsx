@@ -232,7 +232,7 @@ describe("вікно завершення об'єкта", () => {
     )
   })
 
-  it('порядок: робота, оплати, матеріали ▾, інші витрати ▾, собівартість, прибуток', async () => {
+  it('порядок: сума, оплати, матеріали ▾, інші витрати ▾, загальні витрати, прибуток', async () => {
     wrap(
       <CompleteObjectDialog
         open
@@ -251,7 +251,7 @@ describe("вікно завершення об'єкта", () => {
       'Залишилось отримати',
       'Витрати на матеріали',
       'Інші витрати',
-      'Собівартість',
+      'Загальні витрати',
       'Фінальний прибуток',
       'маржа',
     ].map((s) => text.indexOf(s))
@@ -337,8 +337,8 @@ describe("завершений об'єкт", () => {
     expect(screen.getByText(/^95\s250 грн$/)).toBeInTheDocument()
     expect(screen.getByText(/\+850 грн/)).toBeInTheDocument()
     expect(screen.getByText('2 · показати ›')).toBeInTheDocument()
-    // прибуток і маржа — лише раз, у верхньому блоці (позначка біля суми): 96 100 / 100 000
-    expect(screen.getAllByText(/^96\s100 грн$/)).toHaveLength(1)
+    // прибуток — великим нагорі й підсумком розрахунку; маржа — лише раз (позначка біля суми): 96 100 / 100 000
+    expect(screen.getAllByText(/^96\s100 грн$/)).toHaveLength(2)
     expect(screen.getAllByText('96,1 %')).toHaveLength(1)
     expect(screen.queryByText(/маржа 96,1/)).not.toBeInTheDocument()
     // вартість робіт — лише рядком списку, без «з вартості робіт …» під сумою
