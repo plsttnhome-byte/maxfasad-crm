@@ -1,175 +1,74 @@
 # MaxFasad CRM
 
-CRM для бізнесу з утеплення фасадів. Один користувач — власник (Макс). Це НЕ бухгалтерія і НЕ MVP.
-Українська, простими словами. UAH, uk-UA, Europe/Kyiv.
-Затверджений план — [docs/PLAN.md](docs/PLAN.md) (v15). План не переглядати; дрібні питання вирішувати
-в межах етапу, справжні технічні проблеми — пояснити й запропонувати найпростіше надійне рішення.
-Немає: боргів, кас/рахунків, постачальників, повернень (з об'єкта й постачальнику), власного
-виробництва, чернеток, ролей, офлайну, перерахунку складу (прибрано 06.12.2026). Списання зі складу —
-окрема операція (див. «Склад»).
+**A Business Management System for a Facade Construction Company**
 
-## Межі роботи
+## About the Project
 
-- Працювати ТІЛЬКИ в `D:\maxfasad-crm`. Не читати й не змінювати `D:\MaxFasadPro`
-  (заборонено також у `.claude/settings.json`).
-- Без прохання власника НЕ: комітити, пушити, деплоїти, застосовувати міграції, додавати залежності.
-- Етапи 0–9 (docs/PLAN.md, розділ 10). Після кожного — зупинка, звіт, дозвіл на наступний.
+MaxFasad CRM is a custom CRM and business management system developed for a Ukrainian facade construction company.
 
-## Стек
+The system helps manage daily business operations in one place, including projects, customers, estimates, materials, warehouse inventory, payments, expenses, and financial performance.
 
-Vite + React + TypeScript (strict), Tailwind CSS v4, shadcn/ui (radix-nova), React Router,
-TanStack Query, react-hook-form + zod, Vitest + Testing Library, oxlint, Prettier.
-Supabase (Postgres/Auth/Storage), хмарний test-проєкт, без Docker. Vercel. npm. Приватний GitHub.
-CSV, друк у PDF, стиснення фото — засобами браузера, без нових залежностей.
+The goal of the project was to create a practical tool that simplifies business management and provides a clear overview of each project's financial results.
 
-## Середовища та команди
+## Key Features
 
-- `test` (Supabase Free, Frankfurt) — розробка. `prod` — на етапі 9; тестові дані туди не йдуть.
-- `.env.local` не в git. У фронтенді лише `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
-  `service_role` — ніколи.
-- `npm run dev` | `build` | `lint` | `typecheck` | `test` | `format` | `check` (усе разом).
-- `npm run db:types`; `npx supabase migration new <name>`; `npx supabase db push` — лише за згодою.
+- **Project Management** — manage construction projects and related information.
+- **Customer Management** — store and organize customer information.
+- **Estimates** — create and manage project estimates.
+- **Material Management** — track materials, purchase costs, and customer prices.
+- **Warehouse Management** — monitor inventory, purchases, usage, sales, and write-offs.
+- **Financial Management** — track payments, expenses, project costs, and profit.
+- **Financial Reports** — review financial performance and export data to CSV.
+- **Project Photos** — store photos related to projects.
+- **Authentication and Access Control** — secure user access.
+- **Backup System** — create and download backups.
+- **Responsive Interface** — designed for desktop and mobile devices, with PWA support.
 
-## Структура коду
+## Tech Stack
 
-- `src/app/` — провайдери, маршрути, макет; `src/features/<модуль>/` — api, hooks, schemas, components, pages.
-- `src/components/ui/` — shadcn (змінювати лише за потреби); `src/components/shared/` — спільні.
-- `src/lib/calc/` — чисті функції розрахунків з тестами; `src/lib/format.ts` — гроші/дати.
-- `supabase/migrations/` — єдине місце змін схеми; застосовані міграції не редагувати.
+- React 19
+- TypeScript 7
+- Vite 8
+- Supabase (PostgreSQL, Authentication, Storage)
+- Tailwind CSS 4
+- React Router 8
+- TanStack Query 5
+- React Hook Form
+- Zod
+- Vitest
+- Radix UI / shadcn
 
-## Інтерфейс
+## Development Approach
 
-- Дизайн-система «Шари» — [docs/DESIGN.md](docs/DESIGN.md), взірець `/dev/ui`. Екрани збирати ЛИШЕ зі
-  спільних компонентів (`src/components/shared/`, `src/components/ui/`) і токенів `src/index.css`; без
-  довільних кольорів. Суми — `Money`; форми — `FormSheet`; розклад вартості — `LayerBar`.
-- Розділи: Головна · Клієнти · Об'єкти · Склад (Товари/Історія; закупівлі — фільтр «Надходження»;
-  картка товару: Закупівля · На об'єкт · Продати; «Списати» — у меню «⋯») ·
-  Фінанси (Огляд/Операції) · Налаштування. Телефон: Головна · Об'єкти · [+] · Склад · Фінанси.
-  [+]: Оплата, Витрата, Продаж, Використано на об'єкті, Закупівля.
-- Типова дія — 1–3 кроки. «Змінити» (та сама форма) і «Скасувати»; недоступна дія → пояснення.
-  Підтвердження ЛИШЕ: скасування, завершення об'єкта, видалення фото, архів і видалення товару.
-- Прибуток — перший блок картки об'єкта. Суми в UI — копійки, введення через `parseMoney()`.
-  Маржа до 0,1 %, половина — від нуля; знаменник 0 → «—».
-- Показ сум (`src/lib/format.ts`, `Money`): звичайно — цілі гривні (половина — від нуля); ненульова сума
-  менше 1 грн — з копійками («0,40 грн»), не «0 грн»; знак і колір — за точним значенням. До копійки
-  (`exact`, без «,00»): картка оплати й витрати, історія змін, рядки розрахунку «кількість × ціна =
-  сума», друк кошторису; CSV і поля введення — завжди з копійками. Під підсумком, якщо сума округлених
-  рядків ≠ округленому підсумку, — пояснення `RoundingNote`; підсумок рахується з точних сум.
-- Показ цін за одиницю: довідкова ціна (картка товару, списки) — до десятих (`formatPriceShort`; менше
-  1 грн — до копійок); у розрахунках — точна, до 4 знаків (`formatPrice`), щоб «кількість × ціна = сума»
-  сходилось.
-- Mobile-first: перевіряти 375 px і комп'ютер. Тексти UI українською; код, БД, коміти — англійською.
+The project was developed using **AI-assisted development with Claude Code**.
 
-## База даних (16 таблиць, docs/PLAN.md розділ 7)
+I was responsible for defining the business requirements, planning the application structure, deciding how features should work, and shaping the user interface.
 
-- RLS на кожній таблиці; `owner_id uuid default auth.uid()`. Views — `security_invoker = true`.
-- Гроші numeric(14,2), ціна/собівартість од. numeric(14,4), кількість numeric(14,3); ділові дати — `date`.
-- Довідники — таблиці; жодних захардкоджених назв категорій/товарів/статусів у коді.
-- Операції змінюються в самому записі; скасування — `cancelled_at`, `cancel_reason`.
-  Кожна зміна/скасування → `operation_history` (тригер `trg_history_log`). Скасований запис незмінний.
-- DELETE дозволено ЛИШЕ для `object_photos` і `estimate_lines` (активний об'єкт) та товару без жодного
-  запису (зокрема скасованого й рядка кошторису) — лише через `delete_item()`; решта — `trg_forbid_delete`.
-  Клієнти, об'єкти, товари — архів (товар — лише з нульовим залишком; незавершений об'єкт — лише без нескасованих оплат, витрат і матеріалів, міграція `20261208045119`); категорії, статуси, одиниці — сховати.
-- Напряму (RLS) пишуться довідники, клієнти, `items` (крім колонок складу), `objects` (крім
-  `completed_at`, `final_*`), кошторис, фото, `client_payments`, `expenses`. Лише функціями: `purchases`,
-  `usages`, `sales`, `sale_items`, `stock_adjustments`, колонки складу `items`, завершення.
-- Функції `SECURITY DEFINER` — фіксований `search_path`, перевірка власника. Для інтерфейсу:
-  `ensure_starter_data`, `save_purchase`, `cancel_purchase`, `save_usage`, `cancel_usage`, `save_sale`,
-  `cancel_sale`, `complete_object`, `list_orphan_photo_files`, `correct_completed_price`,
-  `save_stock_adjustment`, `cancel_stock_adjustment`, `delete_item`, `preview_stock_change` (точний
-  результат збереження до підтвердження: виконує саме збереження в точці збереження й відкочує —
-  `self` і зміни собівартості інших записів; міграції `20261207180000`, `20261207200000`),
-  `stock_record_sources` (з яких партій узято використання / рядок продажу / списання);
-  внутрішня — `recost_item`.
-- Перевірки: власник пов'язаних записів; дата 01.01.2020…сьогодні (Київ); суми > 0 (ціна, отримано ≥ 0);
-  кількість > 0; нові записи — без архівних/прихованих зв'язків; «потрібна назва» для категорії.
+My work included:
 
-## Склад
+- Defining business requirements and application functionality.
+- Planning the structure and user workflows.
+- Making most of the design and interface decisions.
+- Working with Claude Code to develop and improve features.
+- Reviewing implementation results and requesting changes.
+- Manually testing major CRM features and business workflows.
+- Using Git and GitHub for version control and project development.
+- Supervising technical changes to the database and deployment process.
 
-- Стан у `items` (`stock_qty`, `stock_value`, `avg_cost`, `last_purchase_price`) — кеш, пишуть лише функції.
-- Кожна складська функція після запису викликає `recost_item(item_id)`: `FOR UPDATE` на `items`
-  (кілька товарів — у порядку id), прохід нескасованих закупівель/використань/рядків продажу/списань у порядку
-  ділова дата → спершу надходження → `seq`; FIFO з партіями
-  (`stock_layers`, `stock_allocations`); списання всього залишку забирає всю вартість;
-  залишок < 0 на будь-якому кроці → помилка й відкат; оновлює собівартість записів і кеш;
-  `avg_cost` при нулі не обнуляється.
-- Закупівлю можна змінювати завжди; якщо після неї товар продавали/використовували — лише попередження.
-- Одиниця товару незмінна після першого руху.
-- Використання на об'єкті: кожне збереження нової форми — окремий запис; той самий товар на об'єкті
-  можна записати кілька разів (суми додаються); змінюється / скасовується кожен запис окремо.
-- Списання зі складу (`stock_adjustments`, лише `writeoff`; старі `damaged`/`lost` працюють так само):
-  кількість, ціна за FIFO (`unit_cost` = null) або вручну (`unit_cost`; різниця від FIFO — на решту
-  партій, `stock_revaluations`, один раз). Можна датувати раніше за інші записи (міграція
-  `20261207090000`); «Змінити» — кількість, ціна, коментар (товар і дата — ні); скасування — з
-  обов'язковою причиною. Без руху грошей; зменшує прибуток місяця.
-- «Перерахунок» (`count`) прибрано (міграція `20261207150000`): старі записи скасовані з причиною
-  «Перерахунок прибрано з CRM», лишились лише в історії; нові база відхиляє. Надлишку немає — партії
-  (`stock_layers`) лише із закупівель. Більше товару, ніж у CRM, — шукати й виправляти сам запис.
-- Архів товару — лише з нульовим залишком; архівний товар не може знову отримати залишок (тригер).
+Claude Code assisted with code implementation, database-related technical tasks, and deployment.
 
-## Облік
+## Database and Infrastructure
 
-- ГРОШІ: Надійшло = оплати + `sales.amount_received`; Витрачено = закупівлі + витрати
-  (нескасовані, за діловою датою).
-- Собівартість об'єкта = використання + витрати з `object_id`. Закупівля в прибуток НЕ входить ніколи.
-  Оплати не впливають на прибуток. Витрата з об'єктом не віднімається вдруге як загальна.
-- Прибуток бізнесу (місяць) = final_profit завершених у місяці, плюс прибуток з продажів, плюс
-  виправлення завершених об'єктів (зі знаком), мінус витрати без `object_id`, мінус списання складу
-  («Списати зі складу»; без руху грошей).
-- Продаж лише оплачений; `revenue` пропорційно `list_amount` (прайс 0 → кількість), копійки —
-  найбільший залишок, рівність — порядок рядків; Σ revenue = amount_received.
-  Алгоритм у `save_sale()` і такий самий у `src/lib/calc/` з тестами.
+- **Supabase** — database, authentication, and file storage.
+- **Vercel** — application hosting and deployment.
+- **GitHub** — source code and version control.
 
-## Фінанси (екран, погоджено 07.12.2026)
+## Project Status
 
-- Шапка: «Фінанси», вкладки «Огляд / Операції», період одним рядком. Період: місяць (стрілки ‹ › і
-  сітка 12 місяців), рік, довільний (готові «3 / 6 / 12 міс.» і «з – по»). Порівняння з іншим
-  періодом прибрано — ні на екрані, ні в CSV (на «Головній» порівняння з минулим місяцем залишається — рішення власника 09.12.2026; місяці там — від січня 2026 до поточного).
-- «Огляд» — 4 блоки (погоджено 08.12.2026): **Гроші за <місяць>** (Надійшло / Витрачено; «= За
-  місяць» — їхня різниця, лише рух грошей, не прибуток; «Звідки надійшли»; «Куди пішли» — 3 групи:
-  матеріали на склад, витрати на об'єкти, загальні витрати, категорії всередині) · **Прибуток за
-  <місяць>** (сума, маржа; «Що принесло»: закінчені об'єкти — ціна − матеріали − витрати на об'єкт,
-  продажі — отримано й собівартість, виправлення ≠ 0; «= Заробив на роботах і продажах»; «Що
-  зменшило»: загальні витрати — ті самі, що у «Витрачено», списання зі складу ≠ 0) · **Склад**
-  (вартість залишків на кінець періоду / на сьогодні; на початок, + закуплено, − пішло на об'єкти,
-  − продано за собівартістю, − списано) · **Динаміка** (надійшло, витрачено, лінія прибутку; для
-  місяця — увесь його календарний рік, місяць виділено; суми вибраного місяця під графіком).
-  Аванси в прибуток не входять. Вибраний період пам'ятається між розділами (лише у вкладці, лише
-  сьогодні). Телефон: Гроші й Прибуток першими.
-- Деталізація: сума → групи (об'єкти, товари, категорії, вид) → записи по 10 («Показати ще / менше»),
-  шлях назад угорі; одна група — одразу записи. «Роботи на об'єктах» → завершені об'єкти від більшого
-  прибутку (ціна → матеріали → витрати → прибуток, маржа; збиткові червоні) з переходом в об'єкт.
-- «Операції»: пошук і фільтри (напрям, тип, об'єкт, категорія), записи по 10, «Скасовані операції (N)»
-  окремим блоком, CSV. Звіт «Огляду» в CSV — без порівняння; списання є і в складі, і в прибутку.
-- Розрахунки — лише наявні функції `src/lib/calc/finance.ts`; групування деталізації (`drill.ts`)
-  нічого не перераховує: сума груп = підсумку.
+The CRM is technically ready for business use and has been accessed and partially tested by the business owner.
 
-## Завершення об'єкта
+Further improvements and additional features may be introduced as the company starts using the system in its daily operations.
 
-- Лише `complete_object()` (потрібна price): фіксує `final_price`, `final_materials_cost`,
-  `final_expenses_cost`, `final_profit`, `completed_at`, системний статус. Повернення в роботу немає;
-  `final_*` незмінні.
-- Після завершення: оплати, нефінансові поля, фото — так; нових витрат і використань — ні; у витраті
-  змінюється лише `amount`, у використанні — лише `qty`, або скасування. Різниця (стара − нова,
-  зокрема від `recost_item`) — «Виправлення завершених об'єктів» у місяці зміни, з `operation_history`.
+## Purpose
 
-## Стартові дані
-
-- `ensure_starter_data()`: один раз за `app_settings.starter_data_created_at`; повторно нічого не створює.
-
-## Тестові дані (лише test-проєкт)
-
-- `supabase/demo/` — не міграції, лише дані; запускаються однією транзакцією через обгортку, що
-  встановлює `demo.owner` (рівно один користувач):
-  - `cleanup_old_demo.sql` — видаляє операційні дані власника з 16 таблиць (клієнти, об'єкти, товари,
-    операції, кошториси, фото, історія, FIFO-партії, розподіли, переоцінки) і перевіряє, що в кожній 0;
-    довідники, налаштування й вхід лишаються; заборони видалення вимикаються лише в цій транзакції.
-  - `seed_2026.sql` — «бізнес Макса з 01.01.2026»: функціями CRM за діловими датами; дати завершень і
-    технічні часи (`created_at`, `changed_at`, `cancelled_at`, …) — як у день події; сам звіряє суми,
-    FIFO, виправлення, порядок історії; будь-яка розбіжність — відкат.
-  - `checks_2026.sql` — лише читання (працює й з `--read-only`): розділ `check` — завжди 0;
-    `seed-check` — 0 одразу після наповнення; звіт за місяцями, об'єктами, складом, історією.
-- **Реальне очищення й наповнення — лише після окремого дозволу власника.** Спершу пробний запуск із
-  `ROLLBACK` і звіт. Production — ніколи.
-
-Після змін: `npm run check` проходить.
+This project demonstrates my experience in planning and developing a practical business application, working with modern web technologies, managing an AI-assisted development process, and translating real business needs into software functionality.
