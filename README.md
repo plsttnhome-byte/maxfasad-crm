@@ -1,49 +1,83 @@
 # MaxFasad CRM
 
-CRM для бізнесу з утеплення фасадів: клієнти, об'єкти, кошториси, склад, закупки, фінанси, аналітика.
+**A Business Management System for a Facade Construction Company**
 
-## Запуск локально
+## About the Project
 
-1. Встановіть Node.js 24+.
-2. `npm install`
-3. Скопіюйте `.env.example` у `.env.local` і вставте Project URL та anon key
-   з Supabase → Project Settings → API.
-4. `npm run dev` → http://localhost:5173
+MaxFasad CRM is a custom business management system developed for a facade construction company in Ukraine.
 
-## Перевірки
+The system helps manage projects, customers, estimates, materials, warehouse inventory, payments, expenses, and financial performance in one place.
 
-```bash
-npm run check
-```
+The main goal is to simplify daily business operations, improve financial tracking, and provide a clear overview of each project.
 
-Запускає перевірку типів, лінтер, тести та збірку.
+## Key Features
 
-## Підключення (етап 0) — робить власник
+- **Project Management** — manage customer projects, track their status, and store project-related information.
+- **Estimates** — calculate project costs, material requirements, and the total price for customers.
+- **Material Management** — track material usage, purchase costs, and customer prices.
+- **Warehouse Management** — monitor stock levels, purchases, sales, and write-offs.
+- **Financial Management** — track payments, expenses, revenue, and project profitability.
+- **Financial Reports** — view financial summaries, monthly activity, and export reports to CSV.
+- **Photo Management** — upload and manage project photos.
+- **Authentication and Access Control** — protect the application and restrict access to authorized users.
+- **Data Backup** — export application data for backup purposes.
+- **Responsive Interface** — support desktop and mobile devices.
 
-1. **Supabase test.** На supabase.com створіть проєкт `maxfasad-crm-test` (Free, регіон Frankfurt).
-   Пароль бази збережіть у менеджері паролів.
-2. **Auth.** Authentication → Sign In / Providers → вимкніть «Allow new users to sign up».
-   Authentication → URL Configuration → Site URL `http://localhost:5173`,
-   Redirect URLs `http://localhost:5173` (адресу Vercel додамо після кроку 5).
-   Authentication → Users → Add user → створіть свого користувача (email + пароль).
-3. **`.env.local`.** Скопіюйте `.env.example` у `.env.local` і вставте Project URL та anon (publishable)
-   key з Project Settings → API. Ключ `service_role` / secret сюди не вставляйте.
-4. **CLI.** `npx supabase login` (відкриє браузер), потім
-   `npx supabase link --project-ref <ref>` (ref — з адреси проєкту).
-5. **Vercel.** Add New → Project → імпорт `maxfasad-crm` з GitHub; Framework: Vite.
-   Environment Variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Deploy.
-   Отриману адресу `https://….vercel.app` додайте в Supabase → URL Configuration → Redirect URLs.
-6. Перевірка: `npm run dev` і сайт на Vercel показують «Supabase: з'єднання є».
+## Technology Stack
 
-## Supabase
+- **React** — user interface development.
+- **TypeScript** — static typing and safer code.
+- **Vite** — development server and build tool.
+- **Supabase** — database, authentication, and file storage.
+- **Tailwind CSS** — styling and responsive layouts.
+- **React Router** — application navigation.
+- **TanStack Query** — server-state management.
+- **React Hook Form and Zod** — form handling and validation.
+- **Vitest** — automated testing.
+- **Git and GitHub** — version control and source code management.
 
-- Міграції: `supabase/migrations/`. Нова: `npx supabase migration new <name>`.
-  Застосування (`npx supabase db push`) — лише за згодою власника.
-- Типи БД: `npm run db:types`.
+## My Role and Development Process
 
-## Деплой
+I worked on this project as the primary developer, using Claude Code as an AI-assisted development tool.
 
-Vercel збирає проєкт з GitHub (`npm run build`, тека `dist`).
-У Vercel потрібні змінні `VITE_SUPABASE_URL` і `VITE_SUPABASE_ANON_KEY`.
+My responsibilities included:
 
-Правила розробки — у [CLAUDE.md](CLAUDE.md), план — у [docs/PLAN.md](docs/PLAN.md).
+- Defining project requirements and business workflows.
+- Planning the application structure and functionality.
+- Guiding AI-assisted implementation.
+- Reviewing generated code and testing application features.
+- Identifying issues and requesting improvements.
+- Checking database behavior, business calculations, and user workflows.
+- Working on application security, testing, and backup procedures.
+
+The development process involved repeated testing and improvements to make the system suitable for the company's actual business needs.
+
+## Testing and Reliability
+
+The project includes automated tests for important application functionality, calculations, and business logic.
+
+Development checks include:
+
+- TypeScript type checking.
+- Code linting.
+- Automated tests.
+- Production build verification.
+
+## Project Status
+
+The CRM has been developed and tested in a separate test environment as part of the preparation for business use.
+
+The system is designed for real operational workflows, with further improvements possible as the company uses it.
+
+## Developer Tools
+
+- Visual Studio Code
+- Claude Code
+- Git
+- GitHub
+- Supabase
+
+---
+
+**Project:** MaxFasad CRM  
+**Purpose:** Business management and financial tracking for a facade construction company.
