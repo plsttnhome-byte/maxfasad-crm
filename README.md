@@ -25,49 +25,52 @@ The main goal is to simplify daily business operations, improve financial tracki
 
 ## Technology Stack
 
-- **React** — user interface development.
+- **React 19** — user interface development.
 - **TypeScript** — static typing and safer code.
-- **Vite** — development server and build tool.
-- **Supabase** — database, authentication, and file storage.
-- **Tailwind CSS** — styling and responsive layouts.
-- **React Router** — application navigation.
-- **TanStack Query** — server-state management.
+- **Vite 8** — development server and build tool.
+- **Supabase** — PostgreSQL database, authentication, and file storage.
+- **Tailwind CSS 4** — styling and responsive layouts.
+- **React Router 8** — application navigation.
+- **TanStack Query 5** — server-state management.
 - **React Hook Form and Zod** — form handling and validation.
 - **Vitest** — automated testing.
 - **Git and GitHub** — version control and source code management.
 
 ## My Role and Development Process
 
-I worked on this project as the primary developer, using Claude Code as an AI-assisted development tool.
+I led the project development in collaboration with Claude Code as an AI-assisted development tool.
 
 My responsibilities included:
 
 - Defining project requirements and business workflows.
-- Planning the application structure and functionality.
-- Guiding AI-assisted implementation.
-- Reviewing generated code and testing application features.
-- Identifying issues and requesting improvements.
-- Checking database behavior, business calculations, and user workflows.
-- Working on application security, testing, and backup procedures.
+- Planning application structure and functionality.
+- Making product and interface design decisions.
+- Guiding AI-assisted implementation and reviewing generated code.
+- Testing application features and identifying issues.
+- Checking business calculations, database behavior, and user workflows.
+- Working with Claude Code on application security and backup procedures.
+- Managing and reviewing project changes using Git and GitHub.
 
-The development process involved repeated testing and improvements to make the system suitable for the company's actual business needs.
+Claude Code assisted with technical implementation, database migrations, and deployment, while I defined requirements, made decisions, reviewed the results, and guided further improvements.
 
 ## Testing and Reliability
 
-The project includes automated tests for important application functionality, calculations, and business logic.
+The project includes automated tests for application functionality, calculations, and business logic.
 
-Development checks include:
+The development setup includes tools for:
 
 - TypeScript type checking.
 - Code linting.
-- Automated tests.
+- Automated testing with Vitest.
 - Production build verification.
+
+The application and its main business workflows were manually tested in a separate test environment.
 
 ## Project Status
 
-The CRM has been developed and tested in a separate test environment as part of the preparation for business use.
+The CRM has been developed and tested in a separate Supabase test environment.
 
-The system is designed for real operational workflows, with further improvements possible as the company uses it.
+The application has been deployed on Vercel and is technically prepared for business use. The company owner has accessed and partially tested the system, with further improvements planned as regular use begins.
 
 ## Developer Tools
 
@@ -76,6 +79,7 @@ The system is designed for real operational workflows, with further improvements
 - Git
 - GitHub
 - Supabase
+- Vercel
 
 ---
 
