@@ -24,27 +24,44 @@ The main goal is to simplify daily business operations, improve financial tracki
 - **Mobile-First Interface** — an interface designed primarily for mobile devices.
 
 
+
 ## Screenshots
 
 The following screenshots show the main sections of the application in its mobile interface.
 
-### Dashboard
-<img src="screenshots/01-dashboard.jpg" width="300" alt="Dashboard">
+<table>
+  <tr>
+    <td align="center">
+      <b>Dashboard</b><br>
+      <img src="screenshots/01-dashboard.jpg" width="250" alt="Dashboard">
+    </td>
+    <td align="center">
+      <b>Project Management</b><br>
+      <img src="screenshots/02-objects.jpg" width="250" alt="Project Management">
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <b>Warehouse Management</b><br>
+      <img src="screenshots/03-warehouse.jpg" width="250" alt="Warehouse Management">
+    </td>
+    <td align="center">
+      <b>Financial Management</b><br>
+      <img src="screenshots/04-finances.jpg" width="250" alt="Financial Management">
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <b>Customer Management</b><br>
+      <img src="screenshots/05-clients.jpg" width="250" alt="Customer Management">
+    </td>
+    <td align="center">
+      <b>Settings</b><br>
+      <img src="screenshots/06-settings.jpg" width="250" alt="Settings">
+    </td>
+  </tr>
+</table>
 
-### Project Management
-<img src="screenshots/02-objects.jpg" width="300" alt="Project Management">
-
-### Warehouse Management
-<img src="screenshots/03-warehouse.jpg" width="300" alt="Warehouse Management">
-
-### Financial Management
-<img src="screenshots/04-finances.jpg" width="300" alt="Financial Management">
-
-### Customer Management
-<img src="screenshots/05-clients.jpg" width="300" alt="Customer Management">
-
-### Settings
-<img src="screenshots/06-settings.jpg" width="300" alt="Settings">
 
 
 ## Technology Stack
