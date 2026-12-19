@@ -21,7 +21,29 @@ The main goal is to simplify daily business operations, improve financial tracki
 - **Photo Management** — upload and manage project photos.
 - **Authentication and Access Control** — protect the application and restrict access to authorized users.
 - **Data Backup** — export application data for backup purposes.
-- **Responsive Interface** — support desktop and mobile devices.
+- **Mobile-First Interface** — an interface designed primarily for mobile devices.
+
+## Screenshots
+
+The following screenshots show the main sections of the application in its mobile interface.
+
+### Dashboard
+![Dashboard](screenshots/01-dashboard.jpg)
+
+### Project Management
+![Project Management](screenshots/02-objects.jpg)
+
+### Warehouse Management
+![Warehouse Management](screenshots/03-warehouse.jpg)
+
+### Financial Management
+![Financial Management](screenshots/04-finances.jpg)
+
+### Customer Management
+![Customer Management](screenshots/05-clients.jpg)
+
+### Settings
+![Settings](screenshots/06-settings.jpg)
 
 ## Technology Stack
 
