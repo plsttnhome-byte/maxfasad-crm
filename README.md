@@ -25,43 +25,43 @@ The main goal is to simplify daily business operations, improve financial tracki
 
 
 
+
 ## Screenshots
 
 The following screenshots show the main sections of the application in its mobile interface.
 
-<table>
+<table cellspacing="12" cellpadding="8">
   <tr>
     <td align="center">
-      <b>Dashboard</b><br>
+      <b>Dashboard</b><br><br>
       <img src="screenshots/01-dashboard.jpg" width="250" alt="Dashboard">
     </td>
     <td align="center">
-      <b>Project Management</b><br>
+      <b>Project Management</b><br><br>
       <img src="screenshots/02-objects.jpg" width="250" alt="Project Management">
     </td>
   </tr>
   <tr>
     <td align="center">
-      <b>Warehouse Management</b><br>
+      <b>Warehouse Management</b><br><br>
       <img src="screenshots/03-warehouse.jpg" width="250" alt="Warehouse Management">
     </td>
     <td align="center">
-      <b>Financial Management</b><br>
+      <b>Financial Management</b><br><br>
       <img src="screenshots/04-finances.jpg" width="250" alt="Financial Management">
     </td>
   </tr>
   <tr>
     <td align="center">
-      <b>Customer Management</b><br>
+      <b>Customer Management</b><br><br>
       <img src="screenshots/05-clients.jpg" width="250" alt="Customer Management">
     </td>
     <td align="center">
-      <b>Settings</b><br>
+      <b>Settings</b><br><br>
       <img src="screenshots/06-settings.jpg" width="250" alt="Settings">
     </td>
   </tr>
 </table>
-
 
 
 ## Technology Stack
