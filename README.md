@@ -23,27 +23,29 @@ The main goal is to simplify daily business operations, improve financial tracki
 - **Data Backup** — export application data for backup purposes.
 - **Mobile-First Interface** — an interface designed primarily for mobile devices.
 
+
 ## Screenshots
 
 The following screenshots show the main sections of the application in its mobile interface.
 
 ### Dashboard
-![Dashboard](screenshots/01-dashboard.jpg)
+<img src="screenshots/01-dashboard.jpg" width="300" alt="Dashboard">
 
 ### Project Management
-![Project Management](screenshots/02-objects.jpg)
+<img src="screenshots/02-objects.jpg" width="300" alt="Project Management">
 
 ### Warehouse Management
-![Warehouse Management](screenshots/03-warehouse.jpg)
+<img src="screenshots/03-warehouse.jpg" width="300" alt="Warehouse Management">
 
 ### Financial Management
-![Financial Management](screenshots/04-finances.jpg)
+<img src="screenshots/04-finances.jpg" width="300" alt="Financial Management">
 
 ### Customer Management
-![Customer Management](screenshots/05-clients.jpg)
+<img src="screenshots/05-clients.jpg" width="300" alt="Customer Management">
 
 ### Settings
-![Settings](screenshots/06-settings.jpg)
+<img src="screenshots/06-settings.jpg" width="300" alt="Settings">
+
 
 ## Technology Stack
 
