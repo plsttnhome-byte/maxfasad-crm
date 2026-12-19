@@ -26,42 +26,44 @@ The main goal is to simplify daily business operations, improve financial tracki
 
 
 
+
 ## Screenshots
 
 The following screenshots show the main sections of the application in its mobile interface.
 
-<table cellspacing="12" cellpadding="8">
+<table>
   <tr>
-    <td align="center">
+    <td align="center" valign="top" width="50%">
       <b>Dashboard</b><br><br>
-      <img src="screenshots/01-dashboard.jpg" width="250" alt="Dashboard">
+      <img src="screenshots/thumbs/01-dashboard.jpg" width="220" alt="Dashboard">
     </td>
-    <td align="center">
+    <td align="center" valign="top" width="50%">
       <b>Project Management</b><br><br>
-      <img src="screenshots/02-objects.jpg" width="250" alt="Project Management">
+      <img src="screenshots/thumbs/02-objects.jpg" width="220" alt="Project Management">
     </td>
   </tr>
   <tr>
-    <td align="center">
+    <td align="center" valign="top" width="50%">
       <b>Warehouse Management</b><br><br>
-      <img src="screenshots/03-warehouse.jpg" width="250" alt="Warehouse Management">
+      <img src="screenshots/thumbs/03-warehouse.jpg" width="220" alt="Warehouse Management">
     </td>
-    <td align="center">
+    <td align="center" valign="top" width="50%">
       <b>Financial Management</b><br><br>
-      <img src="screenshots/04-finances.jpg" width="250" alt="Financial Management">
+      <img src="screenshots/thumbs/04-finances.jpg" width="220" alt="Financial Management">
     </td>
   </tr>
   <tr>
-    <td align="center">
+    <td align="center" valign="top" width="50%">
       <b>Customer Management</b><br><br>
-      <img src="screenshots/05-clients.jpg" width="250" alt="Customer Management">
+      <img src="screenshots/thumbs/05-clients.jpg" width="220" alt="Customer Management">
     </td>
-    <td align="center">
+    <td align="center" valign="top" width="50%">
       <b>Settings</b><br><br>
-      <img src="screenshots/06-settings.jpg" width="250" alt="Settings">
+      <img src="screenshots/thumbs/06-settings.jpg" width="220" alt="Settings">
     </td>
   </tr>
 </table>
+
 
 
 ## Technology Stack
